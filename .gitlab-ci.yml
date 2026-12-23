@@ -8,11 +8,12 @@
 #           client signs in through (mocked) PocketBase with roles enforced, and a
 #           kiosk client's local gate works.
 #
-# Runner tag: the x86 shell runner. Override X86_RUNNER_TAG in the project's CI/CD
-# variables if the runner is registered under another tag (e.g. products-x86).
+# Runner: `products-x86`, a Podman shell executor (Node 22, Playwright system deps,
+# no services:/docker, concurrent=1, 4 GB cap). Browsers are cached in
+# /cache/ms-playwright. Override X86_RUNNER_TAG in CI/CD variables to move runners.
 
 variables:
-  X86_RUNNER_TAG: "linux-x86"
+  X86_RUNNER_TAG: "products-x86"
   # Shared browser cache on the runner. Installed on first use if missing.
   PLAYWRIGHT_BROWSERS_PATH: "/cache/ms-playwright"
   npm_config_cache: "$CI_PROJECT_DIR/.npm"
@@ -41,7 +42,7 @@ smoke:
   needs: [lint]
   script:
     - npm ci --no-audit --no-fund
-    - npx playwright install chromium-headless-shell
+    - npx playwright install chromium
     - npm test
   artifacts:
     when: on_failure
