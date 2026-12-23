@@ -1,14 +1,15 @@
 /* ============================================================
-   iColor Plus — deployment configuration (DEFAULT / master)
+   Deployment configuration — NEUTRAL DEFAULTS (white-label)
    ------------------------------------------------------------
-   This is the configuration a fresh deployment ships with.
-   The Admin Console (admin.html) edits a copy of this and can:
-     • save it to the current device (localStorage), and/or
-     • export a replacement for THIS file to bake a client build.
-   The app reads a saved override from localStorage if present,
-   otherwise it falls back to this default.
+   Every client build starts from these defaults. A client's own
+   settings (brand, shades, links, privacy, admin auth) live in
+   clients/<client>/config.js, which the build copies to
+   client.config.js; it patches this object via TryOnConfig.apply().
+   The Admin Console edits a copy and can save it to the device
+   (localStorage) or export a replacement client.config.js.
+   Nothing in this file may name a client — `npm run lint` checks.
    ============================================================ */
-window.ICOLOR_DEFAULT_CONFIG = {
+window.TRYON_DEFAULT_CONFIG = {
   // Package label (shown in the admin console only).
   tier: "All-in",
 
@@ -16,15 +17,22 @@ window.ICOLOR_DEFAULT_CONFIG = {
   // devices running an old build. Bump when you ship an update.
   build: "2026.09.05",
 
-  // Soft gate for the admin console. Passwords are stored as salted SHA-256 hashes
-  // (not plaintext) so this file no longer leaks credentials via "View Source".
-  // Still a client-side gate — for real security serve admin only on the tailnet
-  // or move auth to PocketBase. To change a password, recompute the hash:
-  //   sha256Hex(salt + newPassword)   (see the gate helpers in admin.js/superadmin.js).
-  admin: { username: "conrad", salt: "icp-admin-2f9a", passHash: "e6f297aa41b94e91d47e5c220a38c7676fdb65e3b0bb5c4a4e84a5c2e5ca0a56" },
+  // Brand (white-label). See brand.js → DEFAULTS for every field; a client sets
+  // its own in clients/<client>/config.js. Empty here = neutral defaults.
+  brand: {},
 
-  // Super Admin: controls the client's admin view and sees consolidated analytics.
-  superAdmin: { username: "conrad", salt: "icp-super-8c3d", passHash: "f5f5da86a0f623da734a67192c64372f61eedaa8b21b364374702741087bdcde" },
+  // Admin / Super Admin sign-in (see auth.js).
+  //   mode "pocketbase" — HOSTED builds: staff sign in against the client's
+  //       PocketBase (config.backend.url), auth collection `collection`, whose
+  //       records carry role "admin" | "superadmin". No credential is shipped.
+  //   mode "kiosk"      — LOCAL KIOSK MODE: an offline device gate checked in the
+  //       browser against salted SHA-256 hashes in kioskCredentials (set per
+  //       device in config.local.js, or by a kiosk build). Clearly labelled on the
+  //       sign-in screen; never use it for an internet-facing site.
+  auth: { mode: "pocketbase", collection: "staff" },
+  // Kiosk-mode credentials only: { admin: {username, salt, passHash}, superAdmin: {...} }.
+  // Hosted builds strip this (scripts/build.mjs --target hosted).
+  kioskCredentials: null,
 
   // This deployment's location tag — every try-on is recorded against it.
   // type: "store" | "event" | "web". Set per store/event via the Analytics page.
@@ -44,7 +52,7 @@ window.ICOLOR_DEFAULT_CONFIG = {
 
   // The try-on slider models the hair's LIGHTNESS/level — how a shade reads on a
   // dark base (0 = your natural dark hair) vs after lightening applications
-  // (1→5 ≈ Level 6→10, via the Love Color Lightening Créme). This is where the
+  // (1→5 ≈ Level 6→10, via lightening applications). This is where the
   // slider STARTS for each guest (they can still slide it). 0 = show on their real
   // dark base (most accurate); raise it to preview lighter/ash/nude looks.
   defaultLevel: 0,
@@ -70,7 +78,7 @@ window.ICOLOR_DEFAULT_CONFIG = {
     ratePicks: true,   // rate-your-own-picks evaluator
     cards: true,       // save/share social cards
     print: true,       // print A5 analysis (connected printer)
-    watermark: false,  // stamp iColor Plus watermark on captures
+    watermark: false,  // stamp the brand wordmark on captures
     qr: true,          // QR-to-phone handoff
     promo: true,       // shade-of-the-week promo banner
     coupon: false,     // voucher/coupon block on the A5 report
@@ -90,23 +98,23 @@ window.ICOLOR_DEFAULT_CONFIG = {
 
   // Shade-of-the-week promo banner (Super Admin sets; shows on the start screen).
   promo: {
-    enabled: true,
-    shadeId: "burgundy",  // featured shade id (optional)
+    enabled: false,
+    shadeId: "",          // featured shade id (optional)
     title: "Shade of the Week",
-    message: "Burgundy — 20% off in-store this week.",
+    message: "",
     image: "",            // uploaded poster as a data: URL (optional, overrides card)
     // A/B test: when ab.enabled, each session is randomly shown variant A (the
     // fields above) or B (below); conversions are tallied per variant in Super Admin.
-    ab: { enabled: true, title: "New Arrival", message: "Wild Cherry — bold & glossy.", shadeId: "wild-cherry", image: "" },
+    ab: { enabled: false, title: "", message: "", shadeId: "", image: "" },
     // Show the promo as a tappable full-screen POPUP (with the CTA below) on the
     // start screen, instead of only the inline banner.
     popup: false,
-    popupText: "Tap the screen, and try-on our iColor products!",
+    popupText: "", // blank = brand.copy.promoPopup
     // Extra campaigns to rotate through (beyond variant A above and B in `ab`).
-    campaigns: [{ title: "Pastel Season", message: "Ash Pink — soft & trendy.", shadeId: "ash-pink", image: "" }],
+    campaigns: [],
     // Auto-rotate the banner + popup through all variants/campaigns every N seconds
     // (0 = off). While rotating, conversions are attributed to the shown variant.
-    rotateSec: 5,
+    rotateSec: 0,
   },
 
   // Coupon on the A5 report.
@@ -139,7 +147,7 @@ window.ICOLOR_DEFAULT_CONFIG = {
     qr: true,                // thermal: print a QR (the "send to my phone" box link if on, else the shade link)
     copies: 1,               // thermal: number of copies
     header: "",              // thermal top line (blank = this deployment's location name)
-    footer: "Great Lengths PH",  // thermal bottom line
+    footer: "",              // thermal bottom line (blank = brand.companyShort)
     paperRoll: 0,            // sheets/receipts per roll or ream (0 = off). When today's
                              // print count nears/hits this, staff get a "replace paper"
                              // nudge; Super Admin also sees prints-today per kiosk.
@@ -148,9 +156,9 @@ window.ICOLOR_DEFAULT_CONFIG = {
   // A5 print report design (edited in the client admin when 'print' is enabled).
   printLayout: {
     title: "Personalized Hair Colour Analysis",
-    accentFrom: "#5f7d2e",
-    accentTo: "#b8942f",
-    footer: "iColor Plus · Shampoo-In Hair Colour · Great Lengths Philippines. Digital estimate from your photo, not a professional diagnosis. Always patch-test.",
+    accentFrom: "",       // blank = brand.colors.accent
+    accentTo: "",         // blank = brand.colors.accent2
+    footer: "",           // blank = brand.copy.reportFooterNote
     showBrighten: true,   // show the "make it brighter" panel
     showMatches: true,    // show the shade-strip (matches + bold picks)
   },
@@ -163,15 +171,21 @@ window.ICOLOR_DEFAULT_CONFIG = {
   leads: {
     enabled: false,
     requireEmail: true,
-    consentText: "I agree to receive iColor Plus updates and offers from Great Lengths.",
+    consentText: "I agree to receive updates and offers.",
     webhook: "",
   },
 
-  // Data privacy (PH Data Privacy Act). A short notice + optional policy link shown
-  // on the lead form; leads older than retentionDays are auto-purged on load.
+  // Data privacy (PH Data Privacy Act, RA 10173). scripts/new-client.mjs makes the
+  // notice, policy URL, controller (company / PIC) and DPO contact REQUIRED, and
+  // scripts/build.mjs refuses to build without them. Shown on the lead form and in
+  // the start-screen "Privacy" link; every consent is logged with a timestamp and
+  // noticeVersion (Analytics.logConsent → <prefix>Consents, + PocketBase `consents`).
   privacy: {
-    policyUrl: "",       // link to the client's full privacy policy (optional)
-    noticeText: "",      // custom notice (blank = a sensible default is shown)
+    noticeText: "",      // the privacy notice shown to guests
+    noticeVersion: "",   // bump (e.g. a date) whenever noticeText changes
+    policyUrl: "",       // link to the client's full privacy policy
+    controller: "",      // personal information controller (company / PIC name)
+    dpo: { name: "", email: "", phone: "" }, // Data Protection Officer contact
     retentionDays: 365,  // auto-delete stored leads older than this (0 = keep forever)
   },
 
@@ -187,8 +201,8 @@ window.ICOLOR_DEFAULT_CONFIG = {
   //                 scan to the central server. Blank = scans counted on-phone only.
   //   includeShade— also encode the featured promo shade so the phone opens on it.
   qr: {
-    baseUrl: "https://bmcmbuenviaje.github.io/virtual-hair-color-try-on/",
-    scanPingUrl: "https://desktop-s8s5jql.tail38606b.ts.net:8443/scanping",
+    baseUrl: "",
+    scanPingUrl: "",
     includeShade: true,
   },
 
@@ -230,8 +244,9 @@ window.ICOLOR_DEFAULT_CONFIG = {
   handoff: { url: "", wifiSsid: "", wifiPass: "", label: "Send to my phone", voucher: false },
 
   // "Add the whole kit to cart" (gated by features.commerce). The consultant game
-  // plan recommends a kit (lightening crème, purple shampoo, the iColor shade, Argan
+  // plan recommends a kit (lightening crème, purple shampoo, the shade, a hair
   // mask); this lets a guest add ALL of it at once via a QR to their phone.
+  // The item NAMES are also what the game plan copy says (`short` in summaries).
   //   bundleUrl — a single URL that already contains the whole kit (any platform —
   //               a Shopee/Lazada "bundle" listing or a pre-built cart). If set, used as-is.
   //   items     — the staple SKUs (besides the shade, which uses its own buyUrl/buyVariant).
@@ -240,9 +255,9 @@ window.ICOLOR_DEFAULT_CONFIG = {
   kit: {
     bundleUrl: "",
     items: [
-      { key: "lighten", name: "LoveColor Hair Lightening Crème", url: "", variant: "" },
-      { key: "purple", name: "LoveColor Purple Shampoo & Conditioner", url: "", variant: "" },
-      { key: "argan", name: "Argan Beauty Hair Mask & Serum", url: "", variant: "" },
+      { key: "lighten", name: "Hair Lightening Crème", url: "", variant: "" },
+      { key: "purple", name: "Purple Shampoo & Conditioner", url: "", variant: "" },
+      { key: "argan", name: "Hair Mask & Serum", short: "a hair mask", url: "", variant: "" },
     ],
   },
 
@@ -252,27 +267,34 @@ window.ICOLOR_DEFAULT_CONFIG = {
 
   // The full colour catalog. `hidden: true` keeps a shade out of the app
   // without deleting it. Order here is the order shown in the app.
+  // Shade that is selected when the camera starts (blank = first shade).
+  startShade: "dark-brown",
+
   shades: [
-    { id: "natural-black", name: "Natural Black", hex: "#1A1A1A", collection: "Flagship", tone: "neutral", statement: false, hidden: false, buyUrl: "https://shopee.ph/search?keyword=iColor%20Plus%20Natural%20Black", buyPrice: "299", buyAvail: true },
-    { id: "dark-brown", name: "Dark Brown", hex: "#3D2314", collection: "Flagship", tone: "warm", statement: false, hidden: false },
-    { id: "medium-brown", name: "Medium Brown", hex: "#5C3A21", collection: "Flagship", tone: "warm", statement: false, hidden: false },
-    { id: "light-brown", name: "Light Brown", hex: "#8B5A2B", collection: "Flagship", tone: "warm", statement: false, hidden: false },
-    { id: "chestnut-brown", name: "Chestnut Brown", hex: "#7B3F00", collection: "Flagship", tone: "warm", statement: true, hidden: false },
-    { id: "burgundy", name: "Burgundy", hex: "#800020", collection: "Flagship", tone: "cool", statement: true, hidden: false, buyUrl: "https://shopee.ph/search?keyword=iColor%20Plus%20Burgundy", buyPrice: "349", buyAvail: true },
-    { id: "wild-cherry", name: "Wild Cherry", hex: "#9B111E", collection: "Flagship", tone: "warm", statement: true, hidden: false, buyUrl: "https://shopee.ph/search?keyword=iColor%20Plus%20Wild%20Cherry", buyPrice: "349", buyAvail: true },
-    { id: "triple-color-changer", name: "Triple Color Changer", hex: "#A67B5B", collection: "Flagship", tone: "warm", statement: false, hidden: false },
-    { id: "ash-gray", name: "Ash Gray", hex: "#B2BEB5", collection: "Ash & Crème", tone: "cool", statement: false, hidden: false },
-    { id: "ash-pink", name: "Ash Pink", hex: "#F2A2B1", collection: "Ash & Crème", tone: "cool", statement: true, hidden: false, buyUrl: "https://shopee.ph/search?keyword=iColor%20Plus%20Ash%20Pink", buyPrice: "379", buyAvail: true },
-    { id: "ash-purple", name: "Ash Purple", hex: "#7851A9", collection: "Ash & Crème", tone: "cool", statement: true, hidden: false },
-    { id: "ash-blue", name: "Ash Blue", hex: "#4A6B82", collection: "Ash & Crème", tone: "cool", statement: true, hidden: false },
-    { id: "mahogany", name: "Mahogany", hex: "#4A2511", collection: "Ash & Crème", tone: "warm", statement: true, hidden: false },
-    { id: "mens-natural-black", name: "Men's Natural Black", hex: "#111111", collection: "For Men", tone: "neutral", statement: false, hidden: false },
-    { id: "mens-dark-brown", name: "Men's Dark Brown", hex: "#2B1810", collection: "For Men", tone: "warm", statement: false, hidden: false },
-    { id: "timeless-natural-black", name: "Timeless Natural Black", hex: "#1F1F1F", collection: "Timeless", tone: "neutral", statement: false, hidden: false },
-    { id: "timeless-natural-brown", name: "Timeless Natural Brown", hex: "#4A3319", collection: "Timeless", tone: "neutral", statement: false, hidden: false },
-    { id: "timeless-nude-beige", name: "Timeless Nude Beige", hex: "#D1B89D", collection: "Timeless", tone: "warm", statement: false, hidden: false },
-    { id: "timeless-nude-ash", name: "Timeless Nude Ash", hex: "#A09386", collection: "Timeless", tone: "cool", statement: false, hidden: false },
-    { id: "brown-black", name: "Brown Black", hex: "#281E15", collection: "Collab", tone: "neutral", statement: false, hidden: false },
-    { id: "vanilla-blonde", name: "Vanilla Blonde", hex: "#F3E5AB", collection: "Blonde Prep", tone: "warm", statement: false, hidden: false },
+    { id: "natural-black", name: "Natural Black", hex: "#1A1A1A", collection: "Classic", tone: "neutral", statement: false, hidden: false },
+    { id: "dark-brown", name: "Dark Brown", hex: "#3D2314", collection: "Classic", tone: "warm", statement: false, hidden: false },
+    { id: "medium-brown", name: "Medium Brown", hex: "#5C3A21", collection: "Classic", tone: "warm", statement: false, hidden: false },
+    { id: "light-brown", name: "Light Brown", hex: "#8B5A2B", collection: "Classic", tone: "warm", statement: false, hidden: false },
+    { id: "chestnut", name: "Chestnut", hex: "#7B3F00", collection: "Classic", tone: "warm", statement: true, hidden: false },
+    { id: "burgundy", name: "Burgundy", hex: "#800020", collection: "Bold", tone: "cool", statement: true, hidden: false },
+    { id: "cherry-red", name: "Cherry Red", hex: "#9B111E", collection: "Bold", tone: "warm", statement: true, hidden: false },
+    { id: "ash-gray", name: "Ash Gray", hex: "#B2BEB5", collection: "Ash", tone: "cool", statement: false, hidden: false },
+    { id: "ash-pink", name: "Ash Pink", hex: "#F2A2B1", collection: "Ash", tone: "cool", statement: true, hidden: false },
+    { id: "ash-purple", name: "Ash Purple", hex: "#7851A9", collection: "Ash", tone: "cool", statement: true, hidden: false },
+    { id: "honey-blonde", name: "Honey Blonde", hex: "#E3C08D", collection: "Blonde", tone: "warm", statement: false, hidden: false },
   ],
+};
+
+// Apply a client / device patch: objects merge deeply, arrays (shades, kit.items,
+// campaigns…) are replaced whole. Used by client.config.js and config.local.js.
+window.TryOnConfig = {
+  apply: function (patch) {
+    var isObj = function (v) { return v && typeof v === "object" && !Array.isArray(v); };
+    (function merge(a, b) {
+      Object.keys(b || {}).forEach(function (k) {
+        if (isObj(a[k]) && isObj(b[k])) merge(a[k], b[k]); else a[k] = b[k];
+      });
+    })(window.TRYON_DEFAULT_CONFIG, patch);
+    return window.TRYON_DEFAULT_CONFIG;
+  },
 };

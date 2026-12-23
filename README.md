@@ -1,6 +1,17 @@
-# iColor Plus — Live Hair Color Try-On
+# Live Hair Colour Try-On (white-label)
 
-A browser-based **AR hair-color filter** for the iColor Plus brand (Philippines).
+> **White-label.** The app is brand-neutral. Each client's name, logo, colours, copy,
+> shades, buy links, privacy notice and sign-in live in `clients/<client>/config.js`
+> and are built into a static bundle with `node scripts/build.mjs <client>`. Start a
+> new client with `node scripts/new-client.mjs <client>`, which asks for the required
+> RA 10173 privacy fields. Full steps and the two deploy targets (Caddy on
+> sysops-sandbox, GitHub Pages folder) are in **[docs/CLIENT_SETUP.md](docs/CLIENT_SETUP.md)**.
+> The repo root, which GitHub Pages serves, is the sample client
+> `clients/icolor-plus/`. Third-party components and their licences:
+> [LICENSES.md](LICENSES.md). Checks: `npm run lint` and `npm test` (also in
+> `.gitlab-ci.yml`).
+
+A browser-based **AR hair-color filter**, first built for the iColor Plus brand (Philippines).
 Users point their device camera (phone, tablet, laptop, or desktop) at themselves,
 tap an iColor Plus shade, and see the color applied to their hair **live**. They can
 then **capture a photo** or **record a 30-second video** — both saved directly to
@@ -62,8 +73,10 @@ Use Brighten to preview how they'd look on pre-lightened hair.
 The app is **config-driven** so you can sell it in tiers — from a **Basic** filter
 (5 colours, nothing else) up to an **All-in** package (analysis + save/share/print).
 
-- Open **`/admin.html`** and enter the passcode (default `icolor`, set in
-  [`config.default.js`](config.default.js) → `admin.passcode`).
+- Open **`/admin.html`** and sign in. Hosted builds sign in through the client's
+  PocketBase (`staff` collection, see [POCKETBASE.md](POCKETBASE.md)). Kiosk builds
+  use the clearly labelled LOCAL KIOSK MODE gate (`kioskCredentials`, made with
+  `node scripts/hash-password.mjs`).
 - **Pick a tier preset** (Basic / Standard / Pro / All-in) or fine-tune individual
   **feature switches** (photo, video, upload, split, grid, brighten, analysis,
   statement colours, vibe filter, rate-your-picks, cards, print, watermark).
@@ -73,26 +86,27 @@ The app is **config-driven** so you can sell it in tiers — from a **Basic** fi
 - **Apply it** two ways:
   - **Save to this device** — writes the config to `localStorage`; the app in that
     browser uses it immediately (great for an on-site tablet/kiosk).
-  - **Download `config.default.js`** — commit it in place of the current file to bake
-    a permanent build for a specific client, then deploy that copy.
+  - **Download `client.config.js`**: copy it into `clients/<client>/config.js` and
+    rebuild to bake a permanent build for that client.
 
 How the app resolves config: a `localStorage` override (from "Save to this device")
-wins; otherwise it uses the committed [`config.default.js`](config.default.js).
+wins. Otherwise it uses the neutral [`config.default.js`](config.default.js), patched
+by the client's `client.config.js`.
 
-> The passcode is a **soft gate** (client-side) to keep casual users out — it is not
-> real security. Don't put real secrets in the config.
+> LOCAL KIOSK MODE is a **soft gate** (client-side) to keep casual users out. It is not
+> real security. Hosted sites must use the PocketBase sign-in (`--target hosted`).
 
 ### Back-office: two admin tiers + analytics
 
-- **Client admin** — [`/admin.html`](admin.html) (username/password from `config.default.js` → `admin`). Configures the package the client received.
+- **Client admin** — [`/admin.html`](admin.html) (staff account with role `admin`). Configures the package the client received.
 - **Usage analytics** — [`/analytics.html`](analytics.html) (same client login). Set the deployment's **location** (store / event / web) once, then every try-on is tagged to it. Shows **try-ons per product/SKU**, sessions, captures (photo/video), analyses, shares, a 14-day trend, skin-undertone mix, and an engagement funnel — the marketing data the client can view. Export the location's numbers as JSON.
-- **Super Admin** — [`/superadmin.html`](superadmin.html) (separate `superAdmin` credentials). Two jobs:
+- **Super Admin** — [`/superadmin.html`](superadmin.html) (role `superadmin`). Two jobs:
   1. **Control the client's admin view** — toggle which sections the client admin can see (tier presets, features, colours, export, analytics) and set it view-only.
   2. **Consolidated analytics** — network-wide totals across **all** activations, a per-location comparison table, top products network-wide, and try-ons by location. Import each location's exported JSON to consolidate across devices (no backend needed). This consolidated view is visible **here only**.
 
 Analytics are tracked client-side (localStorage) per device/location; export/import moves them between devices. Use **Load demo data** on either dashboard for a populated pitch view. A **Load demo data** seed and **Clear data** are provided.
 
-> Super Admin is URL-only (not linked from the client app) and uses separate credentials — change both `admin` and `superAdmin` in `config.default.js` before deploying.
+> Super Admin is URL-only (not linked from the client app) and needs a `superadmin` staff account (or, in kiosk mode, the separate `kioskCredentials.superAdmin`).
 
 ### Tier presets at a glance
 
@@ -162,24 +176,26 @@ If nothing recolors and the badge stays red even on CPU:
   Chrome, Edge, Firefox, and recent Safari/iOS. On older iOS versions recording may
   be unavailable — photo capture still works. The app auto-detects and picks MP4
   when supported, otherwise WebM.
-- First load downloads the MediaPipe model (~a few MB) from a CDN, then runs offline-capable in-session.
+- The MediaPipe engine (0.10.20) and hair model are **self-hosted and pinned** under `assets/` (≈20 MB, cached by the service worker). There are no CDN requests.
 
 ## Customizing the shades
 
-Edit the `SHADES` array near the top of [`app.js`](app.js). Each entry is
-`{ id, name, hex }`. The `hex` is the digital preview color; set it to match the
-real product swatch. Use `hex: null` for the "Off / original" option.
+Edit `shades` in `clients/<client>/config.js`, or use the Admin Console. Each entry
+is `{ id, name, hex, collection, tone, statement, buyUrl, buyPrice }`. The `hex` is
+the digital preview color, so set it to match the real product swatch.
 
 ## Logo
 
-The app shows the iColor Plus logo from `assets/logo.png`, and automatically falls
-back to a vector recreation in [`assets/logo.svg`](assets/logo.svg) if no PNG is
-present. **To use the official brand asset**, just drop your file in as
-`assets/logo.png` — no code changes needed.
+Each client's logo is `clients/<client>/logo.svg` (or `.png`), copied to
+`assets/brand/` by the build (`brand.logo`). `assets/logo.svg` is the neutral
+fallback mark. For the sample client, a kiosk can still drop an official raster file
+in as `assets/logo.png`.
 
 ## Privacy
 
-All processing happens locally in the browser. The camera feed is never sent to a
+All processing happens locally in the browser. Lead capture (off by default) shows
+the client's RA 10173 notice (controller, DPO, policy link), and every consent is
+logged with a timestamp and notice version. See docs/CLIENT_SETUP.md. The camera feed is never sent to a
 server; captured photos and videos are created and downloaded on the user's own device.
 
 ---

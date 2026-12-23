@@ -2,18 +2,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <meta name="theme-color" content="#0e0b14" />
 <link rel="manifest" href="manifest.webmanifest" />
-<title>iColor Plus — Live Hair Color Try-On</title>
-<meta name="description" content="Try on iColor Plus hair colors live using your camera. Capture a photo or a 30-second video, saved to your device." />
-<link rel="preconnect" href="https://cdn.jsdelivr.net" />
-<link rel="preconnect" href="https://storage.googleapis.com" />
+<title data-brand-title="">Live Hair Colour Try-On</title>
+<meta name="description" content="Try on hair colours live using your camera. Capture a photo or a 30-second video, saved to your device." />
 <link rel="stylesheet" href="styles.css" />
+<link rel="stylesheet" href="client.theme.css" />
 
 <!-- ===== Start / permission screen ===== -->
 <section id="startScreen" class="screen">
   <div class="start-card">
     <div id="promoBanner" class="promo-banner hidden"></div>
     <div class="logo-plate logo-lg">
-      <img src="assets/logo.png" alt="iColor Plus — Shampoo-In Hair Color"
+      <img data-brand-logo="full" src="assets/brand/logo.svg" alt=""
            onerror="this.onerror=null;this.src='assets/logo.svg';" />
     </div>
     <button id="langBtn" class="lang-btn hidden">EN</button>
@@ -22,7 +21,7 @@
     </button>
     <p class="tagline-lite" data-i18n="tagline">Live Hair Color Try-On</p>
     <p class="lead" data-i18n="lead">
-      See iColor Plus shades on your own hair in real time. Pick a color, then
+      See the shades on your own hair in real time. Pick a colour, then
       capture a photo or a 30-second video — everything is saved straight to
       your device. Nothing is uploaded.
     </p>
@@ -50,8 +49,8 @@
   </div>
   <footer class="disclaimer">
     Prototype for demonstration. Shade previews are digital approximations and may
-    differ from actual results. iColor Plus is a trademark of its respective owner.
-    <a href="admin.html" class="admin-link" title="Admin console">·</a>
+    differ from actual results. <span data-brand-text="trademark" data-brand-hide-empty></span>
+    <a href="admin.html" class="admin-link" title="Admin console">·</a><a id="privacyLink" href="#privacy" class="privacy-link" hidden>Privacy</a>
   </footer>
 </section>
 
@@ -60,7 +59,7 @@
   <button id="promoModalClose" class="promo-modal-x" aria-label="Close">&times;</button>
   <div class="promo-modal-inner">
     <div id="promoModalBody" class="promo-modal-body"></div>
-    <p id="promoModalCta" class="promo-modal-cta">Tap the screen, and try-on our iColor products!</p>
+    <p id="promoModalCta" class="promo-modal-cta" data-brand-text="promoPopup">Tap the screen, and try on our colours!</p>
   </div>
 </div>
 
@@ -81,7 +80,7 @@
       <div class="attract-inner">
         <div class="attract-ring"></div>
         <h2 id="attractCta" class="attract-cta">Tap to try your color</h2>
-        <p class="attract-sub">Live virtual hair colour · iColor Plus</p>
+        <p class="attract-sub" data-brand-text="attractSub">Live virtual hair colour</p>
         <div id="attractBoard" class="attract-board hidden"></div>
       </div>
     </div>
@@ -110,7 +109,7 @@
     <!-- Top bar -->
     <div class="topbar">
       <div class="logo-plate logo-sm">
-        <img src="assets/logo.png" alt="iColor Plus"
+        <img data-brand-logo="short" src="assets/brand/logo.svg" alt=""
              onerror="this.onerror=null;this.src='assets/logo.svg';" />
       </div>
       <div class="top-right">
@@ -194,7 +193,7 @@
         </div>
         <p id="levelHint" class="level-hint hidden"></p>
         <div class="swatches-wrap">
-          <div id="swatches" class="swatches" role="listbox" aria-label="iColor Plus shades"></div>
+          <div id="swatches" class="swatches" role="listbox" aria-label="Shades" data-brand-aria="swatchesLabel"></div>
         </div>
       </div>
     </div>
@@ -310,11 +309,24 @@
 <!-- ===== Printable / saveable branded report (print only) ===== -->
 <div id="printReport" aria-hidden="true"></div>
 
+<!-- Privacy notice (RA 10173) — opened from the start-screen footer link -->
+<div id="privacyModal" class="modal hidden" role="dialog" aria-label="Privacy notice">
+  <div class="modal-head">
+    <h2>Privacy notice</h2>
+    <button id="closePrivacy" class="icon-btn" aria-label="Close">
+      <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="m12 10.6 5-5 1.4 1.4-5 5 5 5L17 18.4l-5-5-5 5L5.6 17l5-5-5-5L7 5.6l5 5Z"/></svg>
+    </button>
+  </div>
+  <div id="privacyBody" class="analysis-body"></div>
+</div>
+
 <!-- Toast -->
 <div id="toast" class="toast hidden"></div>
 
 <script src="config.default.js"></script>
+<script src="client.config.js"></script>
 <script src="config.local.js"></script>
+<script src="brand.js"></script>
 <script src="analytics.js"></script>
 <script src="backend.js"></script>
 <script src="assets/vendor/qrcode.js"></script>

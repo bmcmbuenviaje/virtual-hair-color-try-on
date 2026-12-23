@@ -1,5 +1,5 @@
 /* ============================================================
-   iColor Plus — optional live backend adapter (PocketBase)
+   Optional live backend adapter (PocketBase)
    ------------------------------------------------------------
    No-op unless config.backend = { provider:"pocketbase", url:"https://..." }.
    Keeps localStorage as the source of truth (offline-safe) and, when a URL
@@ -14,8 +14,8 @@
   function cfg() {
     if (window.Analytics && window.Analytics.resolvedConfig) return window.Analytics.resolvedConfig();
     let over = null;
-    try { over = JSON.parse(localStorage.getItem("icolorConfig") || "null"); } catch (e) {}
-    return over && Array.isArray(over.shades) ? over : (window.ICOLOR_DEFAULT_CONFIG || {});
+    try { over = JSON.parse(localStorage.getItem(TryOnBrand.key("Config")) || "null"); } catch (e) {}
+    return over && Array.isArray(over.shades) ? over : (window.TRYON_DEFAULT_CONFIG || {});
   }
   function beCfg() { return cfg().backend || { provider: "none", url: "" }; }
   function enabled() { const b = beCfg(); return b.provider === "pocketbase" && !!b.url; }
@@ -32,8 +32,14 @@
   }
   async function init() {
     if (!enabled()) return false;
-    try { await loadSDK(); pb = new window.PocketBase(beCfg().url); return true; }
-    catch (e) { console.warn("[iColor] backend init failed", e); return false; }
+    try {
+      // Share the signed-in staff session (auth.js) when this page has one, so
+      // admin writes carry the staff token that PocketBase API rules check.
+      pb = (window.TryOnAuth && (await window.TryOnAuth.client())) || null;
+      if (!pb) { await loadSDK(); pb = new window.PocketBase(beCfg().url); }
+      return true;
+    }
+    catch (e) { console.warn("[try-on] backend init failed", e); return false; }
   }
 
   async function upsertLocation() {
@@ -52,7 +58,7 @@
   // Durable lead outbox: a lead that can't reach the server right now (offline,
   // server down) is queued in localStorage and retried on the next sync / when the
   // device comes back online, so no opted-in lead is lost.
-  const OUTBOX = "icolorLeadOutbox";
+  const OUTBOX = TryOnBrand.key("LeadOutbox");
   function outboxLoad() { try { return JSON.parse(localStorage.getItem(OUTBOX) || "[]"); } catch (e) { return []; } }
   function outboxSave(a) { try { localStorage.setItem(OUTBOX, JSON.stringify(a.slice(-1000))); } catch (e) {} }
   function outboxAdd(rec) { const a = outboxLoad(); a.push(rec); outboxSave(a); }
@@ -61,6 +67,7 @@
       locId: window.Analytics.currentLocation().id,
       email: lead.email || "", mobile: lead.mobile || "",
       consent: !!lead.consent, ts: lead.ts || new Date().toISOString(),
+      consentAt: lead.consentAt || lead.ts || "", noticeVersion: lead.noticeVersion || "", consentId: lead.consentId || "",
     };
   }
   async function pushLead(lead) {
@@ -73,6 +80,7 @@
   async function flushLeadOutbox() {
     if (!enabled()) return;
     if (!pb) { if (!(await init())) return; }
+    await flushConsentOutbox();
     const queue = outboxLoad();
     if (!queue.length) return;
     const remain = [];
@@ -82,17 +90,36 @@
     outboxSave(remain);
   }
 
+  // ---- consent log (RA 10173) → PocketBase `consents` (append-only) ----
+  const CONSENT_OUTBOX = TryOnBrand.key("ConsentOutbox");
+  function cLoad() { try { return JSON.parse(localStorage.getItem(CONSENT_OUTBOX) || "[]"); } catch (e) { return []; } }
+  function cSave(a) { try { localStorage.setItem(CONSENT_OUTBOX, JSON.stringify(a.slice(-2000))); } catch (e) {} }
+  async function pushConsent(entry) {
+    if (!enabled()) return false;
+    // PocketBase assigns its own record ids; ours travels as `consentId`.
+    const rec = Object.assign({}, entry, { consentId: entry.id }); delete rec.id;
+    if (!pb) { if (!(await init())) { cSave(cLoad().concat([rec])); return false; } }
+    try { await pb.collection("consents").create(rec); return true; }
+    catch (e) { cSave(cLoad().concat([rec])); return false; }
+  }
+  async function flushConsentOutbox() {
+    const q = cLoad(); if (!q.length || !pb) return;
+    const remain = [];
+    for (const rec of q) { try { await pb.collection("consents").create(rec); } catch (e) { remain.push(rec); } }
+    cSave(remain);
+  }
+
   // ---- CRM / marketing webhook (independent of PocketBase) ----
   // POST each consented lead to a client-owned catch hook (Zapier / Make / CRM) so
   // leads feed the client's mailing list. Fire-and-forget (no-cors → opaque), with a
   // durable outbox retried when the device comes back online.
-  const HOOK_OUTBOX = "icolorLeadHookOutbox";
+  const HOOK_OUTBOX = TryOnBrand.key("LeadHookOutbox");
   function hookUrl() { return (cfg().leads || {}).webhook || ""; }
   function hookLoad() { try { return JSON.parse(localStorage.getItem(HOOK_OUTBOX) || "[]"); } catch (e) { return []; } }
   function hookSave(a) { try { localStorage.setItem(HOOK_OUTBOX, JSON.stringify(a.slice(-1000))); } catch (e) {} }
   function hookRecord(lead) {
     const loc = window.Analytics ? window.Analytics.currentLocation() : { id: "", name: "" };
-    return { source: "icolor-plus", locId: loc.id, location: loc.name, email: lead.email || "", mobile: lead.mobile || "", consent: !!lead.consent, ts: lead.ts || new Date().toISOString() };
+    return { source: TryOnBrand.baked.sourceTag, locId: loc.id, location: loc.name, email: lead.email || "", mobile: lead.mobile || "", consent: !!lead.consent, ts: lead.ts || new Date().toISOString(), consentAt: lead.consentAt || "", noticeVersion: lead.noticeVersion || "" };
   }
   async function postHook(url, rec) {
     // text/plain keeps it a "simple" request (no CORS preflight); Zapier/Make parse the JSON body.
@@ -180,12 +207,15 @@
     if (!pb) { if (!(await init())) return false; }
     try {
       const rec = await pb.collection("configs").getFirstListItem("active=true").catch(() => null);
-      const payload = { active: true, config: JSON.stringify(config), updated: new Date().toISOString() };
+      // Never publish credentials: `configs` is readable by every kiosk.
+      const safe = JSON.parse(JSON.stringify(config || {}));
+      delete safe.kioskCredentials; delete safe.admin; delete safe.superAdmin;
+      const payload = { active: true, config: JSON.stringify(safe), updated: new Date().toISOString() };
       if (rec) await pb.collection("configs").update(rec.id, payload);
       else await pb.collection("configs").create(payload);
       return true;
     } catch (e) { return false; }
   }
 
-  window.Backend = { enabled, init, upsertLocation, pushLead, flushLeadOutbox, pushLeadWebhook, flushLeadHookOutbox, fetchAllLocations, fetchScans, claimVoucher, importVouchers, voucherStats, fetchConfig, pushConfig, beCfg };
+  window.Backend = { enabled, init, upsertLocation, pushLead, flushLeadOutbox, pushLeadWebhook, flushLeadHookOutbox, fetchAllLocations, fetchScans, claimVoucher, importVouchers, voucherStats, fetchConfig, pushConfig, pushConsent, beCfg };
 })();

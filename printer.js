@@ -1,5 +1,5 @@
 /* ============================================================
-   iColor Plus — printer core (shared)  →  window.ICPrinter
+   Printer core (shared)  →  window.ICPrinter
    ------------------------------------------------------------
    Browser-only thermal (ESC/POS) receipt printing over Web
    Bluetooth or WebUSB, plus small helpers. Loaded as a classic
@@ -206,11 +206,13 @@
   function osTestPage(mode) {
     const w = window.open("", "_blank");
     if (!w) return false;
-    const swatch = mode === "bw" ? "" : '<div style="width:120px;height:120px;border-radius:14px;background:linear-gradient(135deg,#800020,#b8942f);margin:0 auto 14px"></div>';
+    const B = (window.TryOnBrand && window.TryOnBrand.baked) || { name: "Hair Colour Try-On", colors: {} };
+    const swatch = mode === "bw" ? "" : '<div style="width:120px;height:120px;border-radius:14px;background:linear-gradient(135deg,#800020,' + (B.colors.accent2 || "#b8942f") + ');margin:0 auto 14px"></div>';
+    const nm = String(B.name).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
     const note = mode === "bw" ? '<p style="color:#777">Black &amp; White mode — the guest photo is omitted on real prints.</p>' : "";
-    const html = '<!doctype html><meta charset="utf-8"><title>iColor Plus — printer test</title>' +
+    const html = '<!doctype html><meta charset="utf-8"><title>' + nm + ' — printer test</title>' +
       '<body style="font-family:system-ui,Segoe UI,sans-serif;text-align:center;padding:34px;color:#1a1a1a">' +
-      swatch + "<h2 style='margin:6px 0'>iColor Plus — printer test</h2><p>" + new Date().toLocaleString() + "</p>" + note +
+      swatch + "<h2 style='margin:6px 0'>" + nm + " — printer test</h2><p>" + new Date().toLocaleString() + "</p>" + note +
       '<p style="color:#999;font-size:12px">If this page prints, your ' + (mode === "bw" ? "B&amp;W" : "colour") + " printer is ready.</p>" +
       "<scr" + "ipt>window.onload=function(){setTimeout(function(){window.print()},250)}</scr" + "ipt>";
     w.document.write(html); w.document.close();
@@ -225,11 +227,13 @@
       if (!supported(transport)) throw new Error((transport === "usb" ? "WebUSB" : "Web Bluetooth") + " isn't available on this device/browser (iOS Safari can't).");
       const width = cfg.widthMm || 58;
       const r = receipt({ widthMm: width });
-      r.align("center").bold(true).size(1).text(cfg.header || "iColor Plus").bold(false).text("Test print").rule();
+      const B = (window.TryOnBrand && window.TryOnBrand.baked) || {};
+      r.align("center").bold(true).size(1).text(cfg.header || B.name || "Test").bold(false).text("Test print").rule();
       r.align("left").text("Printer connected OK.").text(new Date().toLocaleString());
       r.text("Paper: " + width + "mm (" + colsFor(width) + " cols)");
-      if (cfg.qr !== false) { r.feed(1).align("center").text("QR test").qr("https://greatlengths.ph", width >= 76 ? 7 : 5); }
-      r.feed(1).align("center"); if (cfg.footer) r.wrap(cfg.footer); r.cut();
+      if (cfg.qr !== false) { r.feed(1).align("center").text("QR test").qr(B.website || location.origin, width >= 76 ? 7 : 5); }
+      const foot = cfg.footer || B.companyShort || "";
+      r.feed(1).align("center"); if (foot) r.wrap(foot); r.cut();
       await printThermal(r.bytes(), { transport, copies: 1, onStatus });
       return "thermal";
     }

@@ -1,0 +1,49 @@
+# Virtual hair-colour try-on: CI on the self-hosted GitLab runners.
+# Static site, no build server: jobs only need Node (>= 22) and headless Chromium.
+#   lint  — syntax of every JS file, white-label check (no client names in the app),
+#           no credential in the defaults, no CDN deps, vendor SHA-256 vs LICENSES.md,
+#           stock footage never referenced, repo-root deploy in sync with clients/.
+#   smoke — headless Chromium: the repo-root deploy loads with no third-party
+#           requests, shades render, admin pages require sign-in. A throwaway hosted
+#           client signs in through (mocked) PocketBase with roles enforced, and a
+#           kiosk client's local gate works.
+#
+# Runner tag: the x86 shell runner. Override X86_RUNNER_TAG in the project's CI/CD
+# variables if the runner is registered under another tag (e.g. products-x86).
+
+variables:
+  X86_RUNNER_TAG: "linux-x86"
+  # Shared browser cache on the runner. Installed on first use if missing.
+  PLAYWRIGHT_BROWSERS_PATH: "/cache/ms-playwright"
+  npm_config_cache: "$CI_PROJECT_DIR/.npm"
+
+stages: [test]
+
+default:
+  tags: ["$X86_RUNNER_TAG"]
+  interruptible: true
+  cache:
+    key: { files: [package-lock.json] }
+    paths: [.npm/]
+
+lint:
+  stage: test
+  script:
+    - node --version
+    - npm ci --no-audit --no-fund
+    - npm run lint
+    # The setup script refuses a client without the RA 10173 fields.
+    - "! node scripts/new-client.mjs ci-missing --name X --no-build < /dev/null"
+    - test ! -e clients/ci-missing
+
+smoke:
+  stage: test
+  needs: [lint]
+  script:
+    - npm ci --no-audit --no-fund
+    - npx playwright install chromium-headless-shell
+    - npm test
+  artifacts:
+    when: on_failure
+    expire_in: 7 days
+    paths: [test-results/]

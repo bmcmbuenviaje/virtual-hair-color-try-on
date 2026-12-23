@@ -1,7 +1,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>iColor Plus — Usage Analytics</title>
+<title data-brand-title="Usage Analytics">Usage Analytics</title>
 <link rel="stylesheet" href="styles.css" />
+<link rel="stylesheet" href="client.theme.css" />
 <style>
   body { background: var(--bg); color: var(--text); font-family: "Segoe UI", system-ui, sans-serif; }
   .gate { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 50; }
@@ -88,6 +89,9 @@
 <div id="toastA" class="toast-a" style="position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.85);border:1px solid var(--ring);padding:12px 20px;border-radius:999px;opacity:0;transition:opacity .25s;z-index:60"></div>
 
 <script src="config.default.js"></script>
+<script src="client.config.js"></script>
 <script src="config.local.js"></script>
+<script src="brand.js"></script>
+<script src="auth.js"></script>
 <script src="analytics.js"></script>
 <script src="analytics_dash.js"></script>

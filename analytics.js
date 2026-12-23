@@ -1,5 +1,5 @@
 /* ============================================================
-   iColor Plus — usage analytics engine (client-side)
+   Usage analytics engine (client-side)
    ------------------------------------------------------------
    Tracks try-on activity to localStorage, tagged by the
    deployment's LOCATION (store / event / web). A single device =
@@ -8,7 +8,7 @@
    No backend required — export/import moves data between devices.
    ============================================================ */
 (function () {
-  const KEY = "icolorAnalytics";
+  const KEY = TryOnBrand.key("Analytics");
 
   function load() {
     try { return JSON.parse(localStorage.getItem(KEY) || "null") || { locations: {} }; }
@@ -22,9 +22,9 @@
   }
 
   function resolvedConfig() {
-    const def = window.ICOLOR_DEFAULT_CONFIG || {};
+    const def = window.TRYON_DEFAULT_CONFIG || {};
     let over = null;
-    try { over = JSON.parse(localStorage.getItem("icolorConfig") || "null"); } catch (e) {}
+    try { over = JSON.parse(localStorage.getItem(TryOnBrand.key("Config")) || "null"); } catch (e) {}
     return over && Array.isArray(over.shades) ? over : def;
   }
   // A location-tagged deep link (from a scanned QR) overrides the device's own
@@ -40,9 +40,9 @@
       const id = p.get("loc");
       if (id) {
         _urlLoc = { id: id, name: p.get("locn") || id, type: p.get("loct") || "qr", qr: p.get("src") === "qr" };
-        sessionStorage.setItem("icolorUrlLoc", JSON.stringify(_urlLoc));
+        sessionStorage.setItem(TryOnBrand.key("UrlLoc"), JSON.stringify(_urlLoc));
       } else {
-        const s = sessionStorage.getItem("icolorUrlLoc");
+        const s = sessionStorage.getItem(TryOnBrand.key("UrlLoc"));
         if (s) _urlLoc = JSON.parse(s);
       }
     } catch (e) {}
@@ -137,6 +137,31 @@
     L.lastSeen = new Date().toISOString();
     save(db);
   }
+  // Consent log (PH Data Privacy Act, RA 10173): one append-only record per consent,
+  // with the exact notice version + text the guest agreed to. Kept apart from the
+  // leads (which retention purges) so proof of consent survives; holds no contact
+  // details itself — the lead row carries this record's id as `consentId`.
+  const CONSENT_KEY = TryOnBrand.key("Consents");
+  function consentLog() { try { return JSON.parse(localStorage.getItem(CONSENT_KEY) || "[]"); } catch (e) { return []; } }
+  function logConsent(rec) {
+    const pv = resolvedConfig().privacy || {};
+    const entry = Object.assign({
+      id: "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+      ts: new Date().toISOString(),
+      purpose: "leads", granted: true,
+      noticeVersion: pv.noticeVersion || "unversioned",
+      policyUrl: pv.policyUrl || "", controller: pv.controller || "",
+      locId: currentLocation().id,
+    }, rec || {});
+    const all = consentLog(); all.push(entry);
+    try { localStorage.setItem(CONSENT_KEY, JSON.stringify(all.slice(-5000))); } catch (e) {}
+    return entry;
+  }
+  function consentsCSV() {
+    const rows = [["Timestamp", "Consent ID", "Purpose", "Granted", "Notice version", "Location", "Text agreed to"]];
+    consentLog().forEach((c) => rows.push([c.ts, c.id, c.purpose, c.granted ? "yes" : "no", c.noticeVersion, c.locId, c.text || ""]));
+    return rows.map((r) => r.map((f) => '"' + String(f == null ? "" : f).replace(/"/g, '""') + '"').join(",")).join("\n");
+  }
   // Issued coupon codes (unique per session). Stored locally and synced to the
   // server via the location snapshot; Super Admin exports them for POS reconciliation.
   function logCoupon(code, campaign) {
@@ -178,10 +203,10 @@
   }
   function leadsCSV() {
     const db = load();
-    const rows = [["Timestamp", "Location", "Email", "Mobile", "Consent"]];
+    const rows = [["Timestamp", "Location", "Email", "Mobile", "Consent", "Consent at", "Notice version", "Consent ID"]];
     for (const id in db.locations) {
       (db.locations[id].leads || []).forEach((l) =>
-        rows.push([l.ts, l.loc || db.locations[id].meta.name, l.email || "", l.mobile || "", l.consent ? "yes" : "no"])
+        rows.push([l.ts, l.loc || db.locations[id].meta.name, l.email || "", l.mobile || "", l.consent ? "yes" : "no", l.consentAt || "", l.noticeVersion || "", l.consentId || ""])
       );
     }
     return rows.map((r) => r.map((f) => '"' + String(f).replace(/"/g, '""') + '"').join(",")).join("\n");
@@ -308,7 +333,7 @@
   function shadeHex(id) { const s = (resolvedConfig().shades || []).find((x) => x.id === id); return s ? s.hex : "#888888"; }
 
   window.Analytics = {
-    KEY, load, save, track, heartbeat, addLead, leadsCSV, purgeOldLeads, logCoupon, couponsCSV, avgDwellSec, consolidate, mergeImport,
+    KEY, load, save, track, heartbeat, addLead, leadsCSV, logConsent, consentLog, consentsCSV, purgeOldLeads, logCoupon, couponsCSV, avgDwellSec, consolidate, mergeImport,
     exportLocation, seedDemo, clearAll, currentLocation, ensureLoc, shadeName, shadeHex,
     dayKey, resolvedConfig, isQrLanding, urlLoc, setVariant,
   };
