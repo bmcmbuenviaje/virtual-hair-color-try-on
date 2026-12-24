@@ -1,0 +1,24 @@
+# Cloudflare Workers static-assets deploy of this repo root (Workers Builds,
+# service icolor-virtual-try-on) uploads "." as the site. Keep tooling, source
+# that isn't served, and anything licensed (stock footage) out of the upload.
+# Without this, the install step's node_modules (wrangler's 106 MiB workerd
+# binary) breaks the 25 MiB per-asset limit.
+node_modules
+dist
+scripts
+tests
+test-results
+clients
+docs
+handoff-box
+virtual-hair-color-try-on
+package.json
+package-lock.json
+.gitlab-ci.yml
+.gitattributes
+.gitignore
+.assetsignore
+.claude
+*.mp4
+*.webm
+*.mov
