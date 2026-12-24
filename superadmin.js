@@ -1,4 +1,4 @@
-/* iColor Plus — Super Admin: client-view controls + consolidated analytics */
+/* Super Admin: client-view controls + consolidated analytics */
 (function () {
   const $ = (id) => document.getElementById(id);
   const A = window.Analytics, D = window.Dash;
@@ -92,8 +92,8 @@
   // working config = localStorage override if present, else default (deep clone)
   function loadCfg() {
     let over = null;
-    try { over = JSON.parse(localStorage.getItem("icolorConfig") || "null"); } catch (e) {}
-    const base = over && Array.isArray(over.shades) ? over : (window.ICOLOR_DEFAULT_CONFIG || {});
+    try { over = JSON.parse(localStorage.getItem(TryOnBrand.key("Config")) || "null"); } catch (e) {}
+    const base = over && Array.isArray(over.shades) ? over : (window.TRYON_DEFAULT_CONFIG || {});
     const cfg = clone(base);
     cfg.clientAdmin = Object.assign(
       { showShades: true, showExport: true, showAnalytics: true, readOnly: false },
@@ -101,19 +101,20 @@
     );
     cfg.features = cfg.features || {};
     ALLF.forEach((k) => { if (typeof cfg.features[k] !== "boolean") cfg.features[k] = false; });
-    cfg.promo = Object.assign({ enabled: false, shadeId: "", title: "Shade of the Week", message: "", image: "", popup: false, popupText: "Tap the screen, and try-on our iColor products!", campaigns: [], rotateSec: 0 }, cfg.promo || {});
+    cfg.promo = Object.assign({ enabled: false, shadeId: "", title: "Shade of the Week", message: "", image: "", popup: false, popupText: "", campaigns: [], rotateSec: 0 }, cfg.promo || {});
     cfg.promo.ab = Object.assign({ enabled: false, title: "", message: "", shadeId: "", image: "" }, cfg.promo.ab || {});
     cfg.coupon = Object.assign({ enabled: false, code: "", label: "In-store offer", terms: "", campaign: "", unique: true, source: "generated" }, cfg.coupon || {});
-    cfg.printLayout = Object.assign({ title: "Personalized Hair Colour Analysis", accentFrom: "#5f7d2e", accentTo: "#b8942f", footer: "", showBrighten: true, showMatches: true }, cfg.printLayout || {});
-    cfg.print = Object.assign({ mode: "color", transport: "bluetooth", widthMm: 58, qr: true, copies: 1, header: "", footer: "Great Lengths PH", paperRoll: 0 }, cfg.print || {});
+    cfg.printLayout = Object.assign({ title: "Personalized Hair Colour Analysis", accentFrom: "", accentTo: "", footer: "", showBrighten: true, showMatches: true }, cfg.printLayout || {});
+    cfg.print = Object.assign({ mode: "color", transport: "bluetooth", widthMm: 58, qr: true, copies: 1, header: "", footer: "", paperRoll: 0 }, cfg.print || {});
     cfg.kit = Object.assign({ bundleUrl: "", items: [] }, cfg.kit || {});
-    if (!cfg.kit.items.length) cfg.kit.items = JSON.parse(JSON.stringify(((window.ICOLOR_DEFAULT_CONFIG || {}).kit || {}).items || []));
+    if (!cfg.kit.items.length) cfg.kit.items = JSON.parse(JSON.stringify(((window.TRYON_DEFAULT_CONFIG || {}).kit || {}).items || []));
     cfg.attract = Object.assign({ idleMs: 45000, shadeId: "", cta: "Tap to try your color", usePromo: false }, cfg.attract || {});
     cfg.qr = Object.assign({ baseUrl: "", scanPingUrl: "", includeShade: true }, cfg.qr || {});
     cfg.commerce = Object.assign({ currency: "₱", buttonLabel: "Add to Cart", showQr: true, checkout: "product" }, cfg.commerce || {});
     cfg.handoff = Object.assign({ url: "", wifiSsid: "", wifiPass: "", label: "Send to my phone", voucher: false }, cfg.handoff || {});
-    cfg.privacy = Object.assign({ policyUrl: "", noticeText: "", retentionDays: 365 }, cfg.privacy || {});
-    cfg.leads = Object.assign({ enabled: false, requireEmail: true, consentText: "I agree to receive iColor Plus updates and offers from Great Lengths.", webhook: "" }, cfg.leads || {});
+    cfg.privacy = Object.assign({ policyUrl: "", noticeText: "", noticeVersion: "", controller: "", retentionDays: 365 }, cfg.privacy || {});
+    cfg.privacy.dpo = Object.assign({ name: "", email: "", phone: "" }, cfg.privacy.dpo || {});
+    cfg.leads = Object.assign({ enabled: false, requireEmail: true, consentText: "I agree to receive updates and offers.", webhook: "" }, cfg.leads || {});
     cfg.backend = Object.assign({ provider: "none", url: "" }, cfg.backend || {});
     if (cfg.defaultLevel == null) cfg.defaultLevel = 0;
     if (cfg.colorStrength == null) cfg.colorStrength = 0.22;
@@ -127,31 +128,22 @@
     const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   }
 
-  /* ---- gate ---- */
-  async function sha256Hex(s) {
-    const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-    return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
-  }
-  async function checkCred(c, u, p) {
-    if (!c || !c.username || u !== c.username) return false;
-    if (c.passHash && c.salt) return (await sha256Hex(c.salt + p)) === c.passHash;
-    return c.password != null && p === c.password; // back-compat with older plaintext configs
-  }
+  /* ---- gate (auth.js: PocketBase on hosted builds, local kiosk gate otherwise) ---- */
+  const AUTH = window.TryOnAuth;
+  AUTH.decorateGate($("gate").querySelector(".box"));
   async function unlock() {
-    // Accept the baked default creds OR a saved override — a stale override must
-    // never lock out the real (config.default.js) super-admin login. Salted hashes,
-    // so this page ships no plaintext password.
-    const def = (window.ICOLOR_DEFAULT_CONFIG && window.ICOLOR_DEFAULT_CONFIG.superAdmin) || {};
-    const over = (resolved().superAdmin || {});
     const u = ($("gu").value || "").trim(), p = $("gp").value || "";
-    if ((await checkCred(def, u, p)) || (await checkCred(over, u, p))) {
-      sessionStorage.setItem("icolorSuperOk", "1");
-      $("gate").style.display = "none"; $("app").style.display = ""; boot();
-    } else $("ge").textContent = "Incorrect credentials.";
+    $("ge").textContent = "";
+    const r = await AUTH.signIn("super", u, p);
+    if (r.ok) { $("gate").style.display = "none"; $("app").style.display = ""; boot(); }
+    else $("ge").textContent = r.error;
   }
   $("gb").addEventListener("click", unlock);
   $("gp").addEventListener("keydown", (e) => { if (e.key === "Enter") unlock(); });
-  if (sessionStorage.getItem("icolorSuperOk") === "1") { $("gate").style.display = "none"; $("app").style.display = ""; }
+  if (AUTH.isSignedIn("super")) {
+    $("gate").style.display = "none"; $("app").style.display = "";
+    AUTH.verify("super").then((ok) => { if (!ok) location.reload(); });
+  }
 
   /* ---- client-view perms ---- */
   function renderPerms() {
@@ -274,8 +266,8 @@
     }
     if ($("plTitle")) {
       $("plTitle").value = cfg.printLayout.title || "";
-      $("plFrom").value = cfg.printLayout.accentFrom || "#5f7d2e";
-      $("plTo").value = cfg.printLayout.accentTo || "#b8942f";
+      $("plFrom").value = cfg.printLayout.accentFrom || window.TryOnBrand.baked.colors.accent;
+      $("plTo").value = cfg.printLayout.accentTo || window.TryOnBrand.baked.colors.accent2;
       $("plFooter").value = cfg.printLayout.footer || "";
       $("plBrighten").checked = cfg.printLayout.showBrighten !== false;
       $("plMatches").checked = cfg.printLayout.showMatches !== false;
@@ -541,12 +533,14 @@
     renderAnalytics();
 
     $("savePerms").addEventListener("click", () => {
-      localStorage.setItem("icolorConfig", JSON.stringify(cfg));
+      localStorage.setItem(TryOnBrand.key("Config"), JSON.stringify(cfg));
       toast("Saved — features, promo, coupon & client view updated on this device.");
     });
     $("downloadCfg").addEventListener("click", () => {
-      download("window.ICOLOR_DEFAULT_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n", "config.default.js", "js");
-      toast("Downloaded config.default.js");
+      const out = clone(cfg);
+      if (window.TryOnAuth.mode() !== "kiosk") { delete out.kioskCredentials; delete out.admin; delete out.superAdmin; }
+      download("/* Exported from Super Admin — replaces client.config.js */\nTryOnConfig.apply(" + JSON.stringify(out, null, 2) + ");\n", "client.config.js", "js");
+      toast("Downloaded client.config.js");
     });
 
     $("importBtn").addEventListener("click", () => $("importFile").click());
@@ -560,17 +554,17 @@
       };
       rd.readAsText(f);
     });
-    $("exportAll").addEventListener("click", () => { download(A.load(), "icolor-analytics-consolidated.json"); toast("Exported consolidated"); });
+    $("exportAll").addEventListener("click", () => { download(A.load(), window.TryOnBrand.baked.filePrefix + "-analytics-consolidated.json"); toast("Exported consolidated"); });
     $("exportLeads").addEventListener("click", () => {
       const csv = A.leadsCSV();
       const blob = new Blob([csv], { type: "text/csv" });
-      const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "icolor-leads.csv"; document.body.appendChild(a); a.click(); a.remove();
+      const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = window.TryOnBrand.baked.filePrefix + "-leads.csv"; document.body.appendChild(a); a.click(); a.remove();
       toast("Exported leads CSV");
     });
     const ecEl = $("exportCoupons");
     if (ecEl) ecEl.addEventListener("click", () => {
       const blob = new Blob([A.couponsCSV()], { type: "text/csv" });
-      const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "icolor-coupon-codes.csv"; document.body.appendChild(a); a.click(); a.remove();
+      const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = window.TryOnBrand.baked.filePrefix + "-coupon-codes.csv"; document.body.appendChild(a); a.click(); a.remove();
       toast("Exported coupon codes CSV");
     });
     // Pull the fleet from the cloud (data + confirmed QR scans) and re-render.

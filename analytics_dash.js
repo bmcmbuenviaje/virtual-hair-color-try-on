@@ -1,4 +1,4 @@
-/* iColor Plus — client analytics dashboard */
+/* Client analytics dashboard */
 (function () {
   const $ = (id) => document.getElementById(id);
   const A = window.Analytics, D = window.Dash;
@@ -7,10 +7,10 @@
   function saveConfigLocation(loc) {
     // persist location into the localStorage config override so the app tags events
     let over = null;
-    try { over = JSON.parse(localStorage.getItem("icolorConfig") || "null"); } catch (e) {}
+    try { over = JSON.parse(localStorage.getItem(TryOnBrand.key("Config")) || "null"); } catch (e) {}
     const base = over && Array.isArray(over.shades) ? over : JSON.parse(JSON.stringify(cfg()));
     base.location = loc;
-    localStorage.setItem("icolorConfig", JSON.stringify(base));
+    localStorage.setItem(TryOnBrand.key("Config"), JSON.stringify(base));
   }
 
   function toast(m) { const t = $("toastA"); t.textContent = m; t.style.opacity = 1; clearTimeout(toast._t); toast._t = setTimeout(() => (t.style.opacity = 0), 1900); }
@@ -20,28 +20,23 @@
     const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   }
 
-  /* ---- gate (client admin creds) ---- */
-  async function sha256Hex(s) {
-    const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-    return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
-  }
-  async function checkCred(c, u, p) {
-    if (!c || u !== (c.username || "admin")) return false;
-    if (c.passHash && c.salt) return (await sha256Hex(c.salt + p)) === c.passHash;
-    const pw = c.password || c.passcode; // back-compat with older plaintext configs
-    return pw != null && p === pw;
-  }
+  /* ---- gate (auth.js: PocketBase on hosted builds, local kiosk gate otherwise) ---- */
+  const AUTH = window.TryOnAuth;
+  AUTH.decorateGate($("gate").querySelector(".box"));
   async function unlock() {
     const u = ($("gu").value || "").trim(), p = $("gp").value || "";
-    if (await checkCred(cfg().admin || {}, u, p)) {
-      if ((cfg().clientAdmin || {}).showAnalytics === false) { $("ge").textContent = "Analytics is disabled for this account."; return; }
-      sessionStorage.setItem("icolorAdminOk", "1");
-      $("gate").style.display = "none"; $("app").style.display = ""; boot();
-    } else $("ge").textContent = "Incorrect username or password.";
+    $("ge").textContent = "";
+    if ((cfg().clientAdmin || {}).showAnalytics === false) { $("ge").textContent = "Analytics is disabled for this account."; return; }
+    const r = await AUTH.signIn("admin", u, p);
+    if (r.ok) { $("gate").style.display = "none"; $("app").style.display = ""; boot(); }
+    else $("ge").textContent = r.error;
   }
   $("gb").addEventListener("click", unlock);
   $("gp").addEventListener("keydown", (e) => { if (e.key === "Enter") unlock(); });
-  if (sessionStorage.getItem("icolorAdminOk") === "1") { $("gate").style.display = "none"; $("app").style.display = ""; }
+  if (AUTH.isSignedIn("admin")) {
+    $("gate").style.display = "none"; $("app").style.display = "";
+    AUTH.verify("admin").then((ok) => { if (!ok) location.reload(); });
+  }
 
   /* ---- render ---- */
   function currentLoc() { return A.currentLocation(); }
@@ -118,7 +113,7 @@
     });
     $("exportLoc").addEventListener("click", () => {
       const loc = currentLoc();
-      download({ meta: loc, ...locData() }, "icolor-analytics-" + loc.id + ".json");
+      download({ meta: loc, ...locData() }, TryOnBrand.baked.filePrefix + "-analytics-" + loc.id + ".json");
       toast("Exported this location");
     });
     $("seed").addEventListener("click", () => { A.seedDemo(); toast("Demo data loaded"); render(); });

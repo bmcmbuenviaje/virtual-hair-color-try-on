@@ -1,0 +1,16 @@
+{
+  "name": "virtual-hair-color-try-on",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "White-label live AR hair-colour try-on (static site, per-client brand config).",
+  "scripts": {
+    "lint": "node scripts/lint.mjs",
+    "test": "node tests/smoke.mjs",
+    "build": "node scripts/build.mjs",
+    "new-client": "node scripts/new-client.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

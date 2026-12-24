@@ -1,19 +1,18 @@
 import {
   ImageSegmenter,
   FilesetResolver,
-} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.20";
+} from "./assets/vendor/mediapipe/tasks-vision-0.10.20/vision_bundle.mjs";
 
 /* ============================================================
-   iColor Plus — Live Hair Color Try-On
+   Live Hair Colour Try-On (white-label — brand from config.brand)
    Real-time hair segmentation (MediaPipe) + luminance-preserving
    recolor. Modes: single live view, before/after split, and a
    live multi-shade compare grid. On-device photo & 30s video.
    ============================================================ */
 
-const WASM_BASE =
-  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.20/wasm";
-const HAIR_MODEL =
-  "https://storage.googleapis.com/mediapipe-models/image_segmenter/hair_segmenter/float32/latest/hair_segmenter.tflite";
+// Self-hosted + pinned (see LICENSES.md for versions, sources and SHA-256).
+const WASM_BASE = new URL("./assets/vendor/mediapipe/tasks-vision-0.10.20/wasm", import.meta.url).href;
+const HAIR_MODEL = new URL("./assets/models/hair_segmenter.float32.v1.tflite", import.meta.url).href;
 
 const MAX_RECORD_MS = 30000; // 30-second cap
 const PROC_MAX_W = 640; // processing width cap for the pixel loop
@@ -79,11 +78,24 @@ const SHINE_K = 0.5;
    Resolved from an admin-saved override (localStorage) if present,
    otherwise from config.default.js. Lets the app ship in tiers. */
 const CONFIG = (function resolveConfig() {
-  const def = window.ICOLOR_DEFAULT_CONFIG || { features: {}, shades: [], maxShades: null };
+  const def = window.TRYON_DEFAULT_CONFIG || { features: {}, shades: [], maxShades: null };
   let over = null;
-  try { over = JSON.parse(localStorage.getItem("icolorConfig") || "null"); } catch (e) {}
+  try { over = JSON.parse(localStorage.getItem(window.TryOnBrand.key("Config")) || "null"); } catch (e) {}
   return over && Array.isArray(over.shades) ? over : def;
 })();
+
+/* ---- Brand (white-label): every client name, colour and line of copy ---- */
+const BRAND = window.TryOnBrand.resolve(CONFIG);
+const BKEY = window.TryOnBrand.key;               // per-client storage keys
+const ACC1 = BRAND.colors.accent, ACC2 = BRAND.colors.accent2;
+const BRAND_FOOTER = window.TryOnBrand.footer(BRAND);
+const FILE_PFX = BRAND.filePrefix || "tryon";
+const LOG = "[" + (BRAND.shortName || "try-on") + "]";
+function bcopy(k, extra) { return window.TryOnBrand.copy(k, typeof LANG === "string" ? LANG : "en", BRAND, extra); }
+// Kit product names (config.kit.items, by key) — also what the game plan says.
+function kitItem(key) { return ((CONFIG.kit && CONFIG.kit.items) || []).find((i) => i && i.key === key) || {}; }
+function kitName(key, fb) { return kitItem(key).name || fb; }
+function kitShort(key, fb) { const i = kitItem(key); return i.short || i.name || fb; }
 
 const FEATURES = Object.assign(
   {
@@ -96,7 +108,7 @@ const FEATURES = Object.assign(
 
 // Printer routing (staff-declared type). See config.default.js → print.
 const PRINT = Object.assign(
-  { mode: "color", transport: "bluetooth", widthMm: 58, qr: true, copies: 1, header: "", footer: "Great Lengths PH", paperRoll: 0 },
+  { mode: "color", transport: "bluetooth", widthMm: 58, qr: true, copies: 1, header: "", footer: "", paperRoll: 0 },
   CONFIG.print || {}
 );
 
@@ -140,8 +152,7 @@ const I18N = {
     tagline: "Live Hair-Colour Try-On", startCamera: "Start Camera", upload: "Upload a selfie",
     getlook: "Match a shade from a photo", lookTitle: "Match a shade",
     fineprint: "Camera works best in good lighting (needs HTTPS). Uploading analyzes your real hair colour and previews how each shade would mix with it.",
-    lead: "See iColor Plus shades on your own hair in real time. Pick a colour, then capture a photo or a 30-second video — everything is saved straight to your device. Nothing is uploaded.",
-    theLook: "The look", detectedColour: "Detected hair colour", closest: "Closest iColor Plus", topMatches: "Top matches", bestMatch: "Best match", tryIt: "Try it",
+    theLook: "The look", detectedColour: "Detected hair colour", topMatches: "Top matches", bestMatch: "Best match", tryIt: "Try it",
     pickImage: "Please choose an image file", analyzingLook: "Analyzing the look…", noHairLook: "Couldn't read hair in that photo — try a clearer one", lookFailed: "Couldn't analyze that photo",
     ho_title: "Get your photos", ho_lead: "Grab your photos on your phone 📱",
     ho_join: "Join the Wi-Fi", ho_join_sub: "Scan to connect — no password to type",
@@ -161,8 +172,7 @@ const I18N = {
     tagline: "Live na Hair-Colour Try-On", startCamera: "Simulan ang Camera", upload: "Mag-upload ng selfie",
     getlook: "Tumugma ng kulay mula sa larawan", lookTitle: "Tumugma ng kulay",
     fineprint: "Pinakamaganda ang camera sa maliwanag na ilaw (kailangan ng HTTPS). Ina-analyze ng upload ang totoong kulay ng buhok at ipinapakita kung paano ito hahaluan ng bawat shade.",
-    lead: "Tingnan ang mga iColor Plus shade sa sarili mong buhok nang live. Pumili ng kulay, tapos kumuha ng larawan o 30-segundong video — direktang naka-save sa iyong device. Walang ina-upload.",
-    theLook: "Ang hitsura", detectedColour: "Natukoy na kulay ng buhok", closest: "Pinakamalapit na iColor Plus", topMatches: "Nangungunang tugma", bestMatch: "Pinakamatugma", tryIt: "Subukan",
+    theLook: "Ang hitsura", detectedColour: "Natukoy na kulay ng buhok", topMatches: "Nangungunang tugma", bestMatch: "Pinakamatugma", tryIt: "Subukan",
     pickImage: "Pumili ng larawan", analyzingLook: "Ina-analyze ang hitsura…", noHairLook: "Hindi mabasa ang buhok sa larawan — subukan ang mas malinaw", lookFailed: "Hindi ma-analyze ang larawan",
     ho_title: "Kunin ang iyong mga larawan", ho_lead: "Kunin ang mga larawan sa iyong telepono 📱",
     ho_join: "Kumonekta sa Wi-Fi", ho_join_sub: "I-scan para kumonekta — walang ita-type na password",
@@ -183,8 +193,7 @@ const I18N = {
     tagline: "Live nga Try-On sa Kolor sa Buhok", startCamera: "Sugdi ang Camera", upload: "Mag-upload og selfie",
     getlook: "Pangitaa ang shade gikan sa litrato", lookTitle: "Pangitaa ang shade",
     fineprint: "Mas maayo ang camera sa hayag nga suga (kinahanglan og HTTPS). Ang pag-upload mo-analisa sa tinuod nga kolor sa imong buhok ug ipakita kung unsaon pagsagol sa matag shade.",
-    lead: "Tan-awa ang mga iColor Plus shade sa imong kaugalingong buhok nga live. Pagpili og kolor, dayon pagkuha og litrato o 30-segundos nga video — direkta nga ma-save sa imong device. Walay gi-upload.",
-    theLook: "Ang hitsura", detectedColour: "Nakit-an nga kolor sa buhok", closest: "Pinakaduol nga iColor Plus", topMatches: "Nag-unang tugma", bestMatch: "Pinakatugma", tryIt: "Sulayi",
+    theLook: "Ang hitsura", detectedColour: "Nakit-an nga kolor sa buhok", topMatches: "Nag-unang tugma", bestMatch: "Pinakatugma", tryIt: "Sulayi",
     pickImage: "Palihug pagpili og litrato", analyzingLook: "Gi-analisa ang hitsura…", noHairLook: "Wala mabasa ang buhok sa litrato — sulayi ang mas klaro", lookFailed: "Dili ma-analisa ang litrato",
     ho_title: "Kuhaa ang imong mga litrato", ho_lead: "Kuhaa ang mga litrato sa imong telepono 📱",
     ho_join: "Sumpay sa Wi-Fi", ho_join_sub: "I-scan aron mo-konektar — walay password nga i-type",
@@ -201,11 +210,17 @@ const I18N = {
     langName: "CEB",
   },
 };
+// Brand copy per language (replaces the old hard-coded product name in lead/closest).
+Object.keys(I18N).forEach((l) => {
+  I18N[l].lead = window.TryOnBrand.copy("lead", l, BRAND);
+  I18N[l].closest = window.TryOnBrand.copy("closest", l, BRAND);
+});
 let LANG = "en";
-try { LANG = localStorage.getItem("icolorLang") || (CONFIG.lang && CONFIG.lang.default) || "en"; } catch (e) {}
+try { LANG = localStorage.getItem(BKEY("Lang")) || (CONFIG.lang && CONFIG.lang.default) || "en"; } catch (e) {}
 if (!I18N[LANG]) LANG = "en";
 function t(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k; }
 function applyI18n() {
+  try { window.TryOnBrand.applyDom(BRAND, LANG); } catch (e) {}
   document.querySelectorAll("[data-i18n]").forEach((el) => { const s = t(el.getAttribute("data-i18n")); if (s) el.textContent = s; });
 }
 // Spoken prompts (accessibility). Off unless features.voice; uses the device's own
@@ -240,7 +255,7 @@ function cycleLang() {
 }
 function setLang(code) {
   LANG = I18N[code] ? code : "en";
-  try { localStorage.setItem("icolorLang", LANG); } catch (e) {}
+  try { localStorage.setItem(BKEY("Lang"), LANG); } catch (e) {}
   applyI18n();
   const lb = document.getElementById("langBtn");
   if (lb) lb.textContent = I18N[LANG].langName;
@@ -321,11 +336,11 @@ let running = false;
 let lastVideoTime = -1;
 
 let selectedShade =
-  SHADES.find((s) => s.id === "dark-brown") || SHADES.find((s) => s.hex) || SHADES[0]; // start shade
-// --- Hair-level / lightening model (research-grounded to how iColor works) ---
-// iColor Plus is a SHAMPOO-IN deposit colour: one 30–45 min application lays the
+  SHADES.find((s) => s.id === (CONFIG.startShade || "")) || SHADES.find((s) => s.hex) || SHADES[0]; // start shade
+// --- Hair-level / lightening model (how a shampoo-in deposit colour works) ---
+// A SHAMPOO-IN deposit colour: one 30–45 min application lays the
 // colour down. How that colour READS depends on the hair's LIGHTNESS/level — which
-// you raise with the Love Color Lightening Créme (~1 level per 35-min application:
+// you raise with a lightening crème (~1 level per 35-min application:
 // app 1 → Level 6 … app 5 → Level 10). So the slider walks the lightening ladder:
 // darker base (colour looks deep/muted) → lighter base (ash/nude/pastels show true).
 // Each stop maps to a "lift" that pre-lightens the base inside makeLUT(). This also
@@ -574,7 +589,7 @@ async function initSegmenter(delegate = "GPU") {
     if (delegate === "CPU") cpuMode = true;
   } catch (e) {
     if (delegate !== "CPU") {
-      console.warn("[iColor] " + delegate + " delegate failed to create — using CPU", e);
+      console.warn(LOG + " " + delegate + " delegate failed to create — using CPU", e);
       segmenter = await make("CPU");
       cpuMode = true;
     } else throw e;
@@ -677,7 +692,7 @@ async function switchToCpu(resegmentSrc) {
   if (cpuMode || switchingDelegate) return;
   switchingDelegate = true;
   try {
-    console.warn("[iColor] hair mask empty on GPU — switching to CPU delegate");
+    console.warn(LOG + " hair mask empty on GPU — switching to CPU delegate");
     showToast("Optimizing hair detection…");
     const old = segmenter;
     await initSegmenter("CPU");
@@ -690,7 +705,7 @@ async function switchToCpu(resegmentSrc) {
     updateHairStatus(maskSignal());
     invalidate();
   } catch (e) {
-    console.warn("[iColor] CPU switch failed", e);
+    console.warn(LOG + " CPU switch failed", e);
   }
   switchingDelegate = false;
 }
@@ -772,7 +787,7 @@ function renderLoop() {
     blitDisplay();
   }
 
-  // WATERMARK (disabled) — bake the iColor Plus mark into recorded video frames.
+  // WATERMARK (disabled) — bake the brand wordmark into recorded video frames.
   // To re-enable, uncomment the next two lines:
   // if (recorder && recorder.state === "recording")
   //   drawWatermark(ctx, canvas.width, canvas.height);
@@ -888,7 +903,7 @@ function drawDivider(sx, W, H) {
   ctx.beginPath();
   ctx.arc(sx, H / 2, r, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#5f7d2e";
+  ctx.fillStyle = ACC1;
   const a = r * 0.42;
   // left/right arrows
   ctx.beginPath();
@@ -938,7 +953,7 @@ function roundRect(c, x, y, w, h, r) {
 }
 
 /* ============================================================
-   Watermark (subtle iColor Plus branding on exports)
+   Watermark (subtle brand wordmark on exports)
    ---
    CURRENTLY DISABLED. To re-enable, uncomment the two call sites
    marked "WATERMARK (disabled)" — one in renderLoop() (for video)
@@ -957,18 +972,19 @@ function drawWatermark(c, W, H) {
   c.textBaseline = "alphabetic";
   c.textAlign = "left";
   c.font = serif;
-  const iw = c.measureText("iColor").width;
+  const WM = BRAND.wordmark || {};
+  const iw = c.measureText(WM.main || "").width;
   c.font = script;
-  const pw = c.measureText("plus").width;
+  const pw = c.measureText(WM.script || "").width;
   const gap = fs * 0.22;
   const x = W - m - (iw + gap + pw);
   const y = H - m;
   c.font = serif;
   c.fillStyle = "rgba(255,255,255,0.92)";
-  c.fillText("iColor", x, y);
+  c.fillText(WM.main || "", x, y);
   c.font = script;
-  c.fillStyle = "rgba(232,206,120,0.96)";
-  c.fillText("plus", x + iw + gap, y);
+  c.fillStyle = BRAND.colors.highlight || "rgba(232,206,120,0.96)";
+  c.fillText(WM.script || "", x + iw + gap, y);
   c.restore();
 }
 
@@ -1124,20 +1140,21 @@ function buildComparisonSheet() {
 
   // Header band
   const grad = c.createLinearGradient(0, 0, W, 0);
-  grad.addColorStop(0, "#5f7d2e");
-  grad.addColorStop(1, "#b8942f");
+  grad.addColorStop(0, ACC1);
+  grad.addColorStop(1, ACC2);
   c.fillStyle = grad;
   c.fillRect(0, 0, W, headerH);
   c.fillStyle = "#ffffff";
   c.textBaseline = "middle";
   c.textAlign = "left";
   c.font = "800 40px Georgia, 'Times New Roman', serif";
-  c.fillText("iColor", 34, headerH / 2 - 6);
-  const iw = c.measureText("iColor").width;
+  const WM = BRAND.wordmark || {};
+  c.fillText(WM.main || BRAND.name, 34, headerH / 2 - 6);
+  const iw = c.measureText(WM.main || BRAND.name).width;
   c.font = "italic 700 34px 'Segoe Script','Brush Script MT',cursive";
-  c.fillText("plus", 34 + iw + 8, headerH / 2 - 2);
+  c.fillText(WM.script || "", 34 + iw + 8, headerH / 2 - 2);
   c.font = "600 17px 'Segoe UI', system-ui, sans-serif";
-  c.fillText("SHAMPOO-IN HAIR COLOR", 36, headerH / 2 + 26);
+  c.fillText(WM.tagline || "", 36, headerH / 2 + 26);
   c.textAlign = "right";
   c.font = "700 22px 'Segoe UI', system-ui, sans-serif";
   c.fillText("Hair Color Comparison", W - 34, headerH / 2);
@@ -1224,7 +1241,7 @@ function saveComparisonSheet() {
     (blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
-      const name = `icolorplus-comparison-${timestamp()}.jpg`;
+      const name = `${FILE_PFX}-comparison-${timestamp()}.jpg`;
       addCapture({ type: "photo", url, blob, name });
       triggerDownload(url, name);
       showToast("Comparison sheet saved to your device");
@@ -1510,12 +1527,12 @@ function applicationTips(top) {
   const steps = [
     "Do a 48-hour skin patch test and a strand test first — especially for reds and fashion shades.",
     "Start on dry, product-free hair. Wear the gloves provided and drape your shoulders.",
-    "Section hair into four. Apply the iColor Plus shampoo-in colour root-to-tip, saturating every strand.",
+    bcopy("applyStep"),
     "Comb through for even coverage, then leave on per the pack (about 15–30 min). Longer develops a deeper, richer tone.",
     "Rinse with cool water until it runs clear, then seal the cuticle with the conditioner sachet.",
   ];
   if (top && !top.achievable)
-    steps.splice(2, 0, "Your target is lighter than your hair — pre-lighten with LoveColor Lightening Crème (or Vanilla Blonde prep) to a pale, even base first, then apply the shade to tone.");
+    steps.splice(2, 0, "Your target is lighter than your hair — pre-lighten with " + bcopy("prelighten") + " to a pale, even base first, then apply the shade to tone.");
   if (top && top.shade.tone === "cool")
     steps.push("Cool/ash tones grab fast — check every few minutes so it doesn't over-deposit.");
   if (top && top.shade.tone === "warm")
@@ -1527,7 +1544,7 @@ function aftercareTips(top) {
   const t = [
     "Wait 48–72 hours before the first wash so the colour fully sets.",
     "Wash less often, in lukewarm/cool water, with a sulfate-free colour-safe shampoo.",
-    "Refresh every 4–6 weeks with the matching iColor Plus shampoo-in shade — it tops up tone as you wash.",
+    bcopy("refreshTip"),
     "Deep-condition weekly and always use heat protectant before styling.",
     "Shield hair from sun, chlorine and salt water, which speed up fading.",
   ];
@@ -1554,7 +1571,7 @@ function shadeFamily(name) {
 
 // Consultant-style, product-led "how to get the colour you want." Built around the
 // shade being tried (selectedShade), falling back to the top recommendation. Copy is
-// tailored per shade family; upsells the iColor / LoveColor / Argan Beauty line, adds
+// tailored per shade family; upsells the client's kit (config.kit.items), adds
 // the SKU price + the backend promo/coupon as an offer. Returns HTML + plain variants
 // (the printed/saved cards draw plain text on canvas).
 function colourGamePlan(a) {
@@ -1564,7 +1581,7 @@ function colourGamePlan(a) {
   if (!target || !target.hex) return null;
   const targetLevel = shadeReqLevel(target);
   const hairLevel = a.level.level;
-  const apps = Math.max(0, targetLevel - hairLevel); // ≈ one LoveColor application per level
+  const apps = Math.max(0, targetLevel - hairLevel); // ≈ one lightening application per level
   const name = target.name;
   const baseName = a.level.name.replace(/^Level \d+ · /, "").toLowerCase();
   const cur = (CONFIG.commerce || {}).currency || "₱";
@@ -1587,20 +1604,22 @@ function colourGamePlan(a) {
     : `And it's a <b>direct colour</b> — no lightening needed. Here's how to nail a salon finish:`);
 
   if (apps > 0) {
-    steps.push(`<b>Lighten the base with LoveColor Hair Lightening Crème.</b> Each 35-minute application lifts about one level — from your Level ${hairLevel}, plan on about <b>${apps} application${apps > 1 ? "s" : ""}</b> to reach <b>Level ${targetLevel}</b>. Rest 30 minutes between rounds (same-day, or spaced over weeks to keep hair healthy).`);
-    kit.push({ name: "LoveColor Hair Lightening Crème", price: "" });
+    const LIGHT = kitName("lighten", "a hair lightening crème"), PURPLE = kitName("purple", "a purple shampoo & conditioner");
+    steps.push(`<b>Lighten the base with ${esc(LIGHT)}.</b> Each 35-minute application lifts about one level — from your Level ${hairLevel}, plan on about <b>${apps} application${apps > 1 ? "s" : ""}</b> to reach <b>Level ${targetLevel}</b>. Rest 30 minutes between rounds (same-day, or spaced over weeks to keep hair healthy).`);
+    kit.push({ name: LIGHT, price: "" });
     if (targetLevel >= 9) {
-      steps.push(`Keep the blonde bright and brass-free with <b>LoveColor Purple Shampoo &amp; Conditioner</b> — it's what makes an ash or pastel really pay off.`);
-      kit.push({ name: "LoveColor Purple Shampoo & Conditioner", price: "" });
+      steps.push(`Keep the blonde bright and brass-free with <b>${esc(PURPLE)}</b> — it's what makes an ash or pastel really pay off.`);
+      kit.push({ name: PURPLE, price: "" });
     }
   }
-  steps.push(`<b>Colour with iColor Plus ${name} Shampoo-In.</b> On ${apps > 0 ? "the lightened, towel-dried base" : "clean, dry hair"}, massage in 5 minutes, leave <b>30–45 minutes</b> for a full, even deposit, then rinse cool.`);
-  kit.push({ name: `iColor Plus ${name}`, price: target.buyPrice ? cur + target.buyPrice : "" });
+  steps.push(`<b>${esc(bcopy("colourStep", { shade: name }))}</b> On ${apps > 0 ? "the lightened, towel-dried base" : "clean, dry hair"}, massage in 5 minutes, leave <b>30–45 minutes</b> for a full, even deposit, then rinse cool.`);
+  kit.push({ name: bcopy("kitShade", { shade: name }), price: target.buyPrice ? cur + target.buyPrice : "" });
   if (red) steps.push(`Reds are vivid but fade first — a quick <b>${name}</b> refresh every couple of weeks keeps it juicy.`);
   else if (cool) steps.push(`Cool &amp; ash tones grab fast — check every few minutes and keep a purple toning wash in rotation so it never turns brassy.`);
   else if (fam === "nude") steps.push(`Nudes look best kept soft — a weekly toning wash stops any warm/yellow from creeping in.`);
-  steps.push(`<b>Seal &amp; nourish with the Argan Beauty Hair Mask &amp; Serum.</b> 5 minutes of mask, then a few drops of serum for that glassy, salon shine.`);
-  kit.push({ name: "Argan Beauty Hair Mask & Serum", price: "" });
+  const MASK = kitName("argan", "a hair mask & serum"), MASK_SHORT = kitShort("argan", "a hair mask");
+  steps.push(`<b>Seal &amp; nourish with ${/^(a|an|the) /i.test(MASK) ? "" : "the "}${esc(MASK)}.</b> 5 minutes of mask, then a few drops of serum for that glassy, salon shine.`);
+  kit.push({ name: MASK, price: "" });
   steps.push(`<b>Keep it gorgeous:</b> refresh <b>${name}</b> every 4–6 weeks, wash cool and less often, and always patch-test first. 💛`);
 
   // Offer line from whatever the client set in the backend admin (coupon first, else promo).
@@ -1614,8 +1633,8 @@ function colourGamePlan(a) {
   }
 
   const summary = apps > 0
-    ? `Lighten ~${apps}× to Level ${targetLevel} → colour with ${name} → nourish with Argan Beauty.`
-    : `Colour with ${name} → nourish with Argan Beauty → refresh every 4–6 weeks.`;
+    ? `Lighten ~${apps}× to Level ${targetLevel} → colour with ${name} → nourish with ${MASK_SHORT}.`
+    : `Colour with ${name} → nourish with ${MASK_SHORT} → refresh every 4–6 weeks.`;
 
   return {
     family: fam, apps, targetLevel, shadeName: name,
@@ -1655,7 +1674,7 @@ function buildKitCart(gp) {
 // Draw the game-plan into a canvas rect — shared by the printed A5 + saved cards.
 function drawGamePlanPanel(c, gp, x, y, w, h, sans, o) {
   o = o || {};
-  const accent = o.accent || "#5f7d2e";
+  const accent = o.accent || ACC1;
   const pad = o.pad || 30;
   const titleSize = o.titleSize || 28, headSize = o.headSize || 22, stepSize = o.stepSize || 20;
   c.fillStyle = "#f2f5ea";
@@ -1664,7 +1683,7 @@ function drawGamePlanPanel(c, gp, x, y, w, h, sans, o) {
   const pill = gp.apps > 0 ? "NEEDS LIGHTENING" : "DIRECT COLOUR";
   c.font = "700 15px " + sans;
   const pw = c.measureText(pill).width + 26;
-  c.fillStyle = gp.apps > 0 ? "#b8942f" : "#5f7d2e";
+  c.fillStyle = gp.apps > 0 ? ACC2 : ACC1;
   roundRect(c, x + w - pad - pw, y + pad - 4, pw, 30, 15); c.fill();
   c.fillStyle = "#fff"; c.textAlign = "center"; c.textBaseline = "middle";
   c.fillText(pill, x + w - pad - pw / 2, y + pad + 11);
@@ -1694,7 +1713,7 @@ function drawGamePlanPanel(c, gp, x, y, w, h, sans, o) {
   // kit + offer pinned to the bottom
   c.fillStyle = accent; c.font = "700 " + stepSize + "px " + sans;
   fitLeft(c, "🛍  Kit: " + gp.kitNames.join(" · "), x + pad, kitY, w - pad * 2);
-  if (gp.offer) { c.fillStyle = "#b8942f"; c.font = "700 " + stepSize + "px " + sans; fitLeft(c, gp.offer, x + pad, y + h - pad, w - pad * 2); }
+  if (gp.offer) { c.fillStyle = ACC2; c.font = "700 " + stepSize + "px " + sans; fitLeft(c, gp.offer, x + pad, y + h - pad, w - pad * 2); }
 }
 
 let lastAnalysis = null;
@@ -1707,7 +1726,7 @@ function openAnalysis(auto) {
   const a = analyzeCurrent();
   if (!a) {
     const d = window.__hairAnalysisDebug || {};
-    console.warn("[iColor] analysis found no hair:", d);
+    console.warn(LOG + " analysis found no hair:", d);
     if (!auto) {
       if (!d.hasMask) {
         showToast("Hair detector still warming up — wait a second and tap again");
@@ -1809,7 +1828,7 @@ function renderAnalysis(a) {
       <h3>How to get your colour ${gp.apps > 0 ? `<span class="an-badge lift">Needs lightening</span>` : `<span class="an-badge ok">Direct colour</span>`}</h3>
       <p class="an-lead">${gp.headline}</p>
       <ol class="an-steps an-plan-steps">${gp.steps.map((s) => `<li>${s}</li>`).join("")}</ol>
-      <div class="an-kit"><h5>🛍️ Your iColor kit for this look</h5>
+      <div class="an-kit"><h5>🛍️ ${esc(bcopy("kitTitle"))}</h5>
         <ul>${gp.kit.map((k) => `<li>${k.name}${k.price ? ` <span class="an-price">${k.price}</span>` : ""}</li>`).join("")}</ul>
         ${gp.offer ? `<p class="an-offer">${gp.offer}</p>` : ""}
         ${(() => { const kc = buildKitCart(gp); if (!kc) return ""; const qr = qrSvg(kc.url, 3); return `<div class="an-kitcart"><button id="kitCartBtn" class="an-try">🛒 Add the whole kit to cart</button>${qr ? `<div class="an-kitqr"><div class="an-kitqr-img">${qr}</div><span>Scan to add it on your phone</span></div>` : ""}</div>`; })()}
@@ -1824,7 +1843,7 @@ function renderAnalysis(a) {
 
   const care = `
     <section>
-      <h3>How to care for it — with iColor Plus</h3>
+      <h3>${esc(bcopy("careTitle"))}</h3>
       <ul class="an-care">${aftercareTips(top).map((s) => `<li>${s}</li>`).join("")}</ul>
     </section>`;
 
@@ -1842,15 +1861,11 @@ function renderAnalysis(a) {
   likeSel.clear();
   stmtSel.clear();
 
-  const PV = CONFIG.privacy || {};
-  const policyLink = PV.policyUrl ? ` <a href="${PV.policyUrl}" target="_blank" rel="noopener noreferrer">Privacy Policy</a>` : "";
-  const privacyNote = (PV.noticeText
-    ? PV.noticeText
-    : `Your details are stored only to send your results and offers, kept up to ${PV.retentionDays || 365} days, and never sold.`) + policyLink;
+  const privacyNote = privacyNoticeHTML(true);
   const leadsSec = FEATURES.leads ? `
     <section class="an-leads">
       <h3>Get your results &amp; offers</h3>
-      <p class="an-lead">Leave your email to receive your iColor Plus card and offers.</p>
+      <p class="an-lead">${esc(bcopy("leadsLead"))}</p>
       <div class="lead-form">
         <input id="leadEmail" type="email" placeholder="Email address" />
         <input id="leadMobile" type="tel" placeholder="Mobile (optional)" />
@@ -1882,7 +1897,12 @@ function renderAnalysis(a) {
     const msg = analysisBody.querySelector("#leadMsg");
     if (!consent) { msg.textContent = "Please tick the consent box first."; msg.className = "lead-msg err"; return; }
     if (req && !/.+@.+\..+/.test(email)) { msg.textContent = "Please enter a valid email."; msg.className = "lead-msg err"; return; }
-    const lead = { email, mobile, consent };
+    const consentText = ((CONFIG.leads || {}).consentText) || "I agree to receive updates and offers.";
+    let cRec = null;
+    try { cRec = window.Analytics && window.Analytics.logConsent({ purpose: "leads", text: consentText }); } catch (e) {}
+    const lead = { email, mobile, consent, consentAt: cRec ? cRec.ts : new Date().toISOString(),
+      noticeVersion: cRec ? cRec.noticeVersion : ((CONFIG.privacy || {}).noticeVersion || "unversioned"), consentId: cRec ? cRec.id : "" };
+    if (cRec) { try { window.Backend && window.Backend.enabled() && window.Backend.pushConsent(cRec); } catch (e) {} }
     try { window.Analytics && window.Analytics.addLead(lead); } catch (e) {}
     try { window.Backend && window.Backend.enabled() && window.Backend.pushLead(lead); } catch (e) {}
     try { window.Backend && window.Backend.pushLeadWebhook && window.Backend.pushLeadWebhook(lead); } catch (e) {} // CRM webhook (independent of PocketBase)
@@ -1977,8 +1997,8 @@ function cap(s) {
    Printable / saveable branded analysis report
    ============================================================ */
 // Preload the logo into a data URL so the printout embeds it reliably
-// (prefers a real assets/logo.png, falls back to the bundled SVG).
-let logoDataURL = "assets/logo.svg";
+// (brand.logo, falling back to brand.logoFallback).
+let logoDataURL = BRAND.logoFallback || "assets/logo.svg";
 function preloadLogo() {
   const attempt = (src, next) => {
     const img = new Image();
@@ -1996,7 +2016,7 @@ function preloadLogo() {
     img.onerror = next;
     img.src = src;
   };
-  attempt("assets/logo.png", () => attempt("assets/logo.svg", () => {}));
+  attempt(BRAND.logo, () => attempt(BRAND.logoFallback || "assets/logo.svg", () => {}));
 }
 preloadLogo();
 
@@ -2102,8 +2122,8 @@ async function buildLandscapeCard(a, opts) {
 
   // Header band
   const hg = c.createLinearGradient(0, 0, W, 0);
-  hg.addColorStop(0, PL.accentFrom || "#5f7d2e");
-  hg.addColorStop(1, PL.accentTo || "#b8942f");
+  hg.addColorStop(0, PL.accentFrom || ACC1);
+  hg.addColorStop(1, PL.accentTo || ACC2);
   c.fillStyle = hg;
   c.fillRect(0, 0, W, 160);
   roundRect(c, 50, 30, 360, 100, 16);
@@ -2137,7 +2157,7 @@ async function buildLandscapeCard(a, opts) {
     roundRect(c, px, py, pw, ph, 18);
     c.stroke();
     c.textAlign = "center";
-    c.fillStyle = "#b8942f";
+    c.fillStyle = ACC2;
     c.font = "700 26px " + sans;
     c.fillText("YOUR COLOUR", px + pw / 2, py + 70);
     c.fillStyle = "#1a1a1a";
@@ -2165,7 +2185,7 @@ async function buildLandscapeCard(a, opts) {
   }
 
   let bx = 430, by = 235;
-  c.fillStyle = "#b8942f";
+  c.fillStyle = ACC2;
   c.font = "700 26px " + sans;
   c.fillText("YOUR PROFILE", bx, by);
   by += 46;
@@ -2199,12 +2219,12 @@ async function buildLandscapeCard(a, opts) {
     const gx = 980, gy = 195, gw = W - gx - 60, gh = 420;
     const gp = FEATURES.gameplan ? colourGamePlan(a) : null;
     if (gp) {
-      drawGamePlanPanel(c, gp, gx, gy, gw, gh, sans, { accent: PL.accentFrom || "#5f7d2e", pad: 34, titleSize: 30, headSize: 26, stepSize: 22, maxSteps: 4 });
+      drawGamePlanPanel(c, gp, gx, gy, gw, gh, sans, { accent: PL.accentFrom || ACC1, pad: 34, titleSize: 30, headSize: 26, stepSize: 22, maxSteps: 4 });
     } else if (PL.showBrighten !== false) {
       c.fillStyle = "#f2f5ea";
       roundRect(c, gx, gy, gw, gh, 18);
       c.fill();
-      c.fillStyle = PL.accentFrom || "#5f7d2e";
+      c.fillStyle = PL.accentFrom || ACC1;
       c.font = "700 30px " + sans;
       c.fillText("MAKE IT BRIGHTER / LIVELIER", gx + 30, gy + 52);
       c.fillStyle = "#1a1a1a";
@@ -2223,10 +2243,10 @@ async function buildLandscapeCard(a, opts) {
   if (PL.showMatches !== false) {
   const strip = a.recs.slice(0, 3).map((r) => ({ ...r, tag: "MATCH" }))
     .concat(a.statements.slice(0, 2).map((r) => ({ ...r, tag: "BOLD" })));
-  c.fillStyle = PL.accentFrom || "#5f7d2e";
+  c.fillStyle = PL.accentFrom || ACC1;
   c.font = "700 30px " + sans;
   c.fillText("YOUR MATCHES", 60, 685);
-  c.fillStyle = PL.accentTo || "#b8942f";
+  c.fillStyle = PL.accentTo || ACC2;
   c.fillText("+  BOLD PICKS", 340, 685);
 
   const n = strip.length, gap = 20, sx0 = 60, availW = W - 120;
@@ -2246,7 +2266,7 @@ async function buildLandscapeCard(a, opts) {
     c.stroke();
     // tag pill
     const isBold = r.tag === "BOLD";
-    c.fillStyle = isBold ? "#b8942f" : "#5f7d2e";
+    c.fillStyle = isBold ? ACC2 : ACC1;
     roundRect(c, x + 12, sy + 12, isBold ? 96 : 108, 34, 17);
     c.fill();
     c.fillStyle = "#fff";
@@ -2271,13 +2291,13 @@ async function buildLandscapeCard(a, opts) {
     const cyy = 1245, chh = 70, cxx = 60, cww = W - 120;
     c.save();
     c.setLineDash([11, 8]);
-    c.strokeStyle = "#b8942f";
+    c.strokeStyle = ACC2;
     c.lineWidth = 2.5;
     roundRect(c, cxx, cyy, cww, chh, 10);
     c.stroke();
     c.restore();
     c.textBaseline = "middle";
-    c.fillStyle = "#5f7d2e";
+    c.fillStyle = ACC1;
     c.font = "700 22px " + sans;
     c.fillText((CONFIG.coupon.label || "In-store offer").toUpperCase(), cxx + 26, cyy + chh / 2 - 12);
     c.fillStyle = "#666";
@@ -2298,7 +2318,7 @@ async function buildLandscapeCard(a, opts) {
 
   // Footer
   const fy = H - 150;
-  c.strokeStyle = PL.accentTo || "#b8942f";
+  c.strokeStyle = PL.accentTo || ACC2;
   c.lineWidth = 3;
   c.beginPath();
   c.moveTo(60, fy);
@@ -2309,12 +2329,12 @@ async function buildLandscapeCard(a, opts) {
   c.fillStyle = "#666";
   c.font = "400 22px " + sans;
   wrapText(c,
-    PL.footer || "Apply per pack & patch-test first · Refresh every 4–6 weeks with the matching iColor Plus shampoo-in shade. Digital estimate from your photo — not a professional diagnosis.",
+    PL.footer || bcopy("reportFooterNote"),
     60 + flw + 34, fy + 44, W - 60 - (60 + flw + 34), 30, 3);
-  c.fillStyle = PL.accentFrom || "#5f7d2e";
+  c.fillStyle = PL.accentFrom || ACC1;
   c.font = "700 22px " + sans;
   c.textAlign = "right";
-  c.fillText("iColor Plus · Great Lengths PH", W - 60, H - 26);
+  c.fillText(BRAND_FOOTER, W - 60, H - 26);
   c.textAlign = "left";
   return cv;
 }
@@ -2335,8 +2355,8 @@ async function buildSquareCard(a) {
   // Header
   const headH = 112;
   const hg = c.createLinearGradient(0, 0, W, 0);
-  hg.addColorStop(0, "#5f7d2e");
-  hg.addColorStop(1, "#b8942f");
+  hg.addColorStop(0, ACC1);
+  hg.addColorStop(1, ACC2);
   c.fillStyle = hg;
   c.fillRect(0, 0, W, headH);
   roundRect(c, 32, 22, 236, 68, 12);
@@ -2371,7 +2391,7 @@ async function buildSquareCard(a) {
   c.stroke();
 
   let bx = 360, by = 175;
-  c.fillStyle = "#b8942f";
+  c.fillStyle = ACC2;
   c.font = "700 20px " + sans;
   c.fillText("YOUR PROFILE", bx, by);
   by += 40;
@@ -2400,25 +2420,25 @@ async function buildSquareCard(a) {
   c.fillText("Previewing: " + selectedShade.name, bx, by - 8);
   const gpS = FEATURES.gameplan ? colourGamePlan(a) : null;
   if (gpS) {
-    c.fillStyle = "#5f7d2e"; c.font = "700 18px " + sans;
+    c.fillStyle = ACC1; c.font = "700 18px " + sans;
     c.fillText(gpS.apps > 0 ? "HOW TO GET IT · lighten first" : "HOW TO GET IT · direct colour", bx, by + 24);
     c.fillStyle = "#444"; c.font = "400 17px " + sans;
     let ty2 = wrapText(c, gpS.summary, bx, by + 50, W - bx - 32, 24, 2);
-    c.fillStyle = "#5f7d2e"; c.font = "700 15px " + sans;
+    c.fillStyle = ACC1; c.font = "700 15px " + sans;
     fitLeft(c, "🛍 Kit: " + gpS.kitNames.join(" · "), bx, ty2 + 6, W - bx - 32);
-    if (gpS.offer) { c.fillStyle = "#b8942f"; c.font = "700 15px " + sans; fitLeft(c, gpS.offer, bx, ty2 + 30, W - bx - 32); }
+    if (gpS.offer) { c.fillStyle = ACC2; c.font = "700 15px " + sans; fitLeft(c, gpS.offer, bx, ty2 + 30, W - bx - 32); }
   } else {
-    c.fillStyle = "#5f7d2e"; c.font = "700 18px " + sans;
+    c.fillStyle = ACC1; c.font = "700 18px " + sans;
     c.fillText("GO BRIGHTER", bx, by + 24);
     c.fillStyle = "#444"; c.font = "400 17px " + sans;
     wrapText(c, a.brightening.headline, bx, by + 50, W - bx - 32, 24, 3);
   }
 
   // Shade strip: 3 matches + 2 bold
-  c.fillStyle = "#5f7d2e";
+  c.fillStyle = ACC1;
   c.font = "700 22px " + sans;
   c.fillText("YOUR MATCHES", 32, 558);
-  c.fillStyle = "#b8942f";
+  c.fillStyle = ACC2;
   c.fillText("+ BOLD", 250, 558);
   const strip = a.recs.slice(0, 3).map((r) => ({ ...r, tag: "MATCH" }))
     .concat(a.statements.slice(0, 2).map((r) => ({ ...r, tag: "BOLD" })));
@@ -2438,7 +2458,7 @@ async function buildSquareCard(a) {
     roundRect(c, x, sy, tW, imgH, 12);
     c.stroke();
     const isBold = r.tag === "BOLD";
-    c.fillStyle = isBold ? "#b8942f" : "#5f7d2e";
+    c.fillStyle = isBold ? ACC2 : ACC1;
     roundRect(c, x + 8, sy + 8, isBold ? 66 : 78, 26, 13);
     c.fill();
     c.fillStyle = "#fff";
@@ -2458,7 +2478,7 @@ async function buildSquareCard(a) {
 
   // Footer
   const fy = H - 92;
-  c.strokeStyle = "#b8942f";
+  c.strokeStyle = ACC2;
   c.lineWidth = 2;
   c.beginPath();
   c.moveTo(32, fy);
@@ -2469,12 +2489,12 @@ async function buildSquareCard(a) {
   c.fillStyle = "#666";
   c.font = "400 15px " + sans;
   wrapText(c,
-    "Patch-test first · Refresh every 4–6 weeks with iColor Plus · Bleach gradually with a bond-builder. Digital estimate — not a diagnosis.",
+    bcopy("cardFooterNote"),
     32 + flw + 22, fy + 34, W - 32 - (32 + flw + 22), 21, 3);
-  c.fillStyle = "#5f7d2e";
+  c.fillStyle = ACC1;
   c.font = "700 15px " + sans;
   c.textAlign = "right";
-  c.fillText("iColor Plus · Great Lengths PH", W - 32, H - 20);
+  c.fillText(BRAND_FOOTER, W - 32, H - 20);
   c.textAlign = "left";
   return cv;
 }
@@ -2494,8 +2514,8 @@ async function buildPortraitCard(a) {
 
   // Header
   const hg = c.createLinearGradient(0, 0, W, 0);
-  hg.addColorStop(0, "#5f7d2e");
-  hg.addColorStop(1, "#b8942f");
+  hg.addColorStop(0, ACC1);
+  hg.addColorStop(1, ACC2);
   c.fillStyle = hg;
   c.fillRect(0, 0, W, 120);
   roundRect(c, 40, 26, 248, 68, 12);
@@ -2530,7 +2550,7 @@ async function buildPortraitCard(a) {
   c.stroke();
 
   let bx = 485, by = 195;
-  c.fillStyle = "#b8942f";
+  c.fillStyle = ACC2;
   c.font = "700 22px " + sans;
   c.fillText("YOUR PROFILE", bx, by);
   by += 46;
@@ -2563,12 +2583,12 @@ async function buildPortraitCard(a) {
     const gy = 675, gh = 185;
     const gp = FEATURES.gameplan ? colourGamePlan(a) : null;
     if (gp) {
-      drawGamePlanPanel(c, gp, 40, gy, W - 80, gh, sans, { accent: "#5f7d2e", pad: 26, titleSize: 24, headSize: 20, stepSize: 18, compact: true });
+      drawGamePlanPanel(c, gp, 40, gy, W - 80, gh, sans, { accent: ACC1, pad: 26, titleSize: 24, headSize: 20, stepSize: 18, compact: true });
     } else {
       c.fillStyle = "#f2f5ea";
       roundRect(c, 40, gy, W - 80, gh, 16);
       c.fill();
-      c.fillStyle = "#5f7d2e";
+      c.fillStyle = ACC1;
       c.font = "700 24px " + sans;
       c.fillText("MAKE IT BRIGHTER / LIVELIER", 70, gy + 42);
       c.fillStyle = "#1a1a1a";
@@ -2581,10 +2601,10 @@ async function buildPortraitCard(a) {
   }
 
   // Shade strip
-  c.fillStyle = "#5f7d2e";
+  c.fillStyle = ACC1;
   c.font = "700 24px " + sans;
   c.fillText("YOUR MATCHES", 40, 895);
-  c.fillStyle = "#b8942f";
+  c.fillStyle = ACC2;
   c.fillText("+ BOLD PICKS", 290, 895);
   const strip = a.recs.slice(0, 3).map((r) => ({ ...r, tag: "MATCH" }))
     .concat(a.statements.slice(0, 2).map((r) => ({ ...r, tag: "BOLD" })));
@@ -2604,7 +2624,7 @@ async function buildPortraitCard(a) {
     roundRect(c, x, sy, tW, imgH, 12);
     c.stroke();
     const isBold = r.tag === "BOLD";
-    c.fillStyle = isBold ? "#b8942f" : "#5f7d2e";
+    c.fillStyle = isBold ? ACC2 : ACC1;
     roundRect(c, x + 8, sy + 8, isBold ? 66 : 78, 26, 13);
     c.fill();
     c.fillStyle = "#fff";
@@ -2624,7 +2644,7 @@ async function buildPortraitCard(a) {
 
   // Footer
   const fy = H - 95;
-  c.strokeStyle = "#b8942f";
+  c.strokeStyle = ACC2;
   c.lineWidth = 2;
   c.beginPath();
   c.moveTo(40, fy);
@@ -2635,12 +2655,12 @@ async function buildPortraitCard(a) {
   c.fillStyle = "#666";
   c.font = "400 16px " + sans;
   wrapText(c,
-    "Patch-test first · Refresh every 4–6 weeks with iColor Plus · Bleach gradually with a bond-builder. Digital estimate — not a diagnosis.",
+    bcopy("cardFooterNote"),
     40 + flw + 24, fy + 36, W - 40 - (40 + flw + 24), 22, 3);
-  c.fillStyle = "#5f7d2e";
+  c.fillStyle = ACC1;
   c.font = "700 16px " + sans;
   c.textAlign = "right";
-  c.fillText("iColor Plus · Great Lengths PH", W - 40, H - 22);
+  c.fillText(BRAND_FOOTER, W - 40, H - 22);
   c.textAlign = "left";
   return cv;
 }
@@ -2654,7 +2674,7 @@ async function shareReportCard() {
   trk("share");
   cv.toBlob(async (blob) => {
     if (!blob) return;
-    const name = `icolorplus-analysis-${timestamp()}.jpg`;
+    const name = `${FILE_PFX}-analysis-${timestamp()}.jpg`;
     // Always keep the card in the gallery so it's available to "Send to my phone".
     const url = URL.createObjectURL(blob);
     addCapture({ type: "photo", url, blob, name });
@@ -2663,8 +2683,8 @@ async function shareReportCard() {
       try {
         await navigator.share({
           files: [file],
-          title: "My iColor Plus Hair Analysis",
-          text: "My personalized iColor Plus hair colour analysis ✨",
+          title: bcopy("shareTitle"),
+          text: bcopy("shareText"),
         });
       } catch (e) {
         /* user dismissed the share sheet */
@@ -2684,7 +2704,7 @@ async function saveReportImage() {
   cv.toBlob((blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
-    const name = `icolorplus-analysis-${timestamp()}.jpg`;
+    const name = `${FILE_PFX}-analysis-${timestamp()}.jpg`;
     addCapture({ type: "photo", url, blob, name });
     triggerDownload(url, name);
     showToast("Saved — shareable card in your gallery");
@@ -2698,7 +2718,7 @@ function buildThermalReceipt(a) {
   if (!window.ICPrinter) return null;
   const r = window.ICPrinter.receipt({ widthMm: PRINT.widthMm || 58 });
   const loc = (CONFIG.location || {}).name || "";
-  const header = PRINT.header || loc || "iColor Plus";
+  const header = PRINT.header || loc || BRAND.name;
   const dateStr = new Date().toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
   r.align("center").bold(true).size(1).text(header).bold(false);
@@ -2739,7 +2759,8 @@ function buildThermalReceipt(a) {
   }
 
   r.feed(1).align("center");
-  if (PRINT.footer) r.wrap(PRINT.footer);
+  const pfoot = PRINT.footer || BRAND.companyShort;
+  if (pfoot) r.wrap(pfoot);
   r.wrap("Digital estimate — always patch-test.");
   r.cut();
   return r.bytes();
@@ -2772,7 +2793,7 @@ async function printReportCard() {
   if ((PRINT.mode || "color") === "thermal") { await thermalPrintNow(a); return; }
   // Colour or B&W → the device's OS print dialog. B&W drops the muddy photo.
   const cv = await buildReportCard(a, "landscape", { noPhoto: PRINT.mode === "bw" });
-  printReport.innerHTML = `<img class="card" src="${cv.toDataURL("image/jpeg", 0.92)}" alt="iColor Plus hair analysis" />`;
+  printReport.innerHTML = `<img class="card" src="${cv.toDataURL("image/jpeg", 0.92)}" alt="${esc(BRAND.name)} hair analysis" />`;
   const img = printReport.querySelector("img");
   await (img.complete ? Promise.resolve() : new Promise((r) => { img.onload = img.onerror = r; }));
   window.print();
@@ -3114,7 +3135,7 @@ function takePhoto() {
     (blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
-      const name = `icolorplus-${captureTag()}-${timestamp()}.jpg`;
+      const name = `${FILE_PFX}-${captureTag()}-${timestamp()}.jpg`;
       addCapture({ type: "photo", url, blob, name });
       triggerDownload(url, name);
       showToast("Photo saved to your device");
@@ -3192,7 +3213,7 @@ function onRecordingStop() {
   const ext = type.includes("mp4") ? "mp4" : "webm";
   const blob = new Blob(recChunks, { type });
   const url = URL.createObjectURL(blob);
-  const name = `icolorplus-${captureTag()}-${timestamp()}.${ext}`;
+  const name = `${FILE_PFX}-${captureTag()}-${timestamp()}.${ext}`;
   addCapture({ type: "video", url, blob, name });
   triggerDownload(url, name);
   showToast("Video saved to your device");
@@ -3250,7 +3271,7 @@ async function recordBeforeAfterClip() {
   const blob = new Blob(chunks, { type });
   if (!blob.size) { showToast("Clip was empty — try again"); return; }
   const url = URL.createObjectURL(blob);
-  const name = `icolorplus-beforeafter-${timestamp()}.${ext}`;
+  const name = `${FILE_PFX}-beforeafter-${timestamp()}.${ext}`;
   addCapture({ type: "video", url, blob, name });
   triggerDownload(url, name);
   showToast("Before/after clip saved");
@@ -3282,7 +3303,7 @@ function addCapture(cap) {
 function maybeHandoffNudge() {
   if (!handoffEnabled()) return;
   const db = $("dockSendBtn"); if (db) db.classList.remove("hidden");
-  try { if (sessionStorage.getItem("icolorHandoffNudge")) return; sessionStorage.setItem("icolorHandoffNudge", "1"); } catch (e) {}
+  try { if (sessionStorage.getItem(BKEY("HandoffNudge"))) return; sessionStorage.setItem(BKEY("HandoffNudge"), "1"); } catch (e) {}
   showToast(t("ho_nudge"));
 }
 
@@ -3489,7 +3510,7 @@ async function sendToPhone() {
   // Oldest-first so the gallery reads in capture order.
   captures.slice().reverse().forEach((c, i) => {
     const ext = c.type === "video" ? "webm" : "jpg";
-    fd.append("files", c.blob, c.name || ("icolor-" + (i + 1) + "." + ext));
+    fd.append("files", c.blob, c.name || (FILE_PFX + "-" + (i + 1) + "." + ext));
   });
   try {
     const res = await fetch(base + "/handoff", { method: "POST", body: fd });
@@ -3515,7 +3536,7 @@ async function sendAnalysisToPhone() {
   await new Promise((res) => cv.toBlob((blob) => {
     if (blob) {
       const url = URL.createObjectURL(blob);
-      addCapture({ type: "photo", url, blob, name: `icolorplus-analysis-${timestamp()}.jpg` });
+      addCapture({ type: "photo", url, blob, name: `${FILE_PFX}-analysis-${timestamp()}.jpg` });
     }
     res();
   }, "image/jpeg", 0.92));
@@ -3634,7 +3655,7 @@ async function loadBitmap(file) {
   }
 }
 
-/* ---- "Get this look" — match an iColor shade from an inspiration photo ---- */
+/* ---- "Get this look" — match a catalogue shade from an inspiration photo ---- */
 function redmean(c1, c2) {
   const rm = (c1[0] + c2[0]) / 2, dr = c1[0] - c2[0], dg = c1[1] - c2[1], db = c1[2] - c2[2];
   return Math.sqrt((2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db);
@@ -3946,11 +3967,11 @@ if (window.Backend && window.Backend.enabled()) {
     window.Backend.upsertLocation();
     flush(); // drain any leads captured while offline
     window.addEventListener("online", flush);
-    if (!sessionStorage.getItem("icolorFleetPulled")) {
-      sessionStorage.setItem("icolorFleetPulled", "1");
+    if (!sessionStorage.getItem(BKEY("FleetPulled"))) {
+      sessionStorage.setItem(BKEY("FleetPulled"), "1");
       window.Backend.fetchConfig().then((remote) => {
-        if (remote && JSON.stringify(remote) !== localStorage.getItem("icolorConfig")) {
-          localStorage.setItem("icolorConfig", JSON.stringify(remote));
+        if (remote && JSON.stringify(remote) !== localStorage.getItem(BKEY("Config"))) {
+          localStorage.setItem(BKEY("Config"), JSON.stringify(remote));
           location.reload();
         }
       }).catch(() => {});
@@ -4139,7 +4160,7 @@ function openPromoModal() {
   const m = $("promoModal"); if (!m) return;
   const p = activePromo();
   const body = $("promoModalBody"); if (body) body.innerHTML = promoInnerHTML(p);
-  const cta = $("promoModalCta"); if (cta) cta.textContent = (CONFIG.promo || {}).popupText || "Tap the screen, and try-on our iColor products!";
+  const cta = $("promoModalCta"); if (cta) cta.textContent = (CONFIG.promo || {}).popupText || bcopy("promoPopup");
   m.classList.remove("hidden");
   startPromoRotation();
 }
@@ -4199,8 +4220,8 @@ function renderQR() {
     box.setAttribute("aria-label", "Scan or tap to continue on your phone");
     // Tap = hand-off intent, counted once per session on the kiosk (syncs via backend).
     const handoff = () => {
-      if (!sessionStorage.getItem("icolorQrHandoff")) {
-        sessionStorage.setItem("icolorQrHandoff", "1");
+      if (!sessionStorage.getItem(BKEY("QrHandoff"))) {
+        sessionStorage.setItem(BKEY("QrHandoff"), "1");
         trk("qrshow");
       }
       box.classList.toggle("qr-zoom");
@@ -4216,8 +4237,8 @@ function handleQrLanding() {
   try {
     const A = window.Analytics;
     if (!A || !A.isQrLanding || !A.isQrLanding()) return;
-    if (sessionStorage.getItem("icolorQrCounted")) return;
-    sessionStorage.setItem("icolorQrCounted", "1");
+    if (sessionStorage.getItem(BKEY("QrCounted"))) return;
+    sessionStorage.setItem(BKEY("QrCounted"), "1");
     trk("qrscan");
     const url = ((CONFIG.qr || {}).scanPingUrl || "").trim();
     if (url) {
@@ -4239,8 +4260,8 @@ function handleQrLanding() {
   if (p.rotateSec > 0 && promoSet().length > 1) return; // rotation controls the variant instead
   let v = "A";
   try {
-    v = sessionStorage.getItem("icolorVariant");
-    if (!v) { v = Math.random() < 0.5 ? "A" : "B"; sessionStorage.setItem("icolorVariant", v); }
+    v = sessionStorage.getItem(BKEY("Variant"));
+    if (!v) { v = Math.random() < 0.5 ? "A" : "B"; sessionStorage.setItem(BKEY("Variant"), v); }
   } catch (e) {}
   window._abVariant = v;
   try { window.Analytics && window.Analytics.setVariant(v); } catch (e) {}
@@ -4268,6 +4289,35 @@ try {
     A.save(db);
   }
 } catch (e) {}
+// Privacy notice (RA 10173): controller, DPO contact, policy link, version.
+// `short` = the compact form under the lead form; otherwise the full modal body.
+function privacyNoticeHTML(short) {
+  const PV = CONFIG.privacy || {}, dpo = PV.dpo || {};
+  const controller = PV.controller || BRAND.company;
+  const text = PV.noticeText ||
+    `Your details are stored only to send your results and offers, kept up to ${PV.retentionDays || 365} days, and never sold.`;
+  const policy = PV.policyUrl ? `<a href="${esc(PV.policyUrl)}" target="_blank" rel="noopener noreferrer">Privacy Policy</a>` : "";
+  const dpoLine = [dpo.name, dpo.email ? `<a href="mailto:${esc(dpo.email)}">${esc(dpo.email)}</a>` : "", esc(dpo.phone || "")].filter(Boolean).join(" · ");
+  if (short) {
+    const who = controller ? ` Controller: ${esc(controller)}.` : "";
+    const dp = dpo.email ? ` DPO: <a href="mailto:${esc(dpo.email)}">${esc(dpo.email)}</a>.` : "";
+    return esc(text) + (PV.noticeText ? who + dp : "") + (policy ? " " + policy : "");
+  }
+  return `<section><p class="an-lead">${esc(text).replace(/\n/g, "<br>")}</p>
+    ${controller ? `<p><b>Personal information controller:</b> ${esc(controller)}</p>` : ""}
+    ${dpoLine ? `<p><b>Data Protection Officer:</b> ${dpoLine}</p>` : ""}
+    ${policy ? `<p>${policy}</p>` : ""}
+    <p class="an-disc">The camera try-on runs on this device; photos and videos are not uploaded.${PV.noticeVersion ? ` Notice version ${esc(PV.noticeVersion)}.` : ""}</p></section>`;
+}
+try {
+  const PV = CONFIG.privacy || {}, link = $("privacyLink"), modal = $("privacyModal");
+  if (link && modal && PV.noticeText) {
+    link.hidden = false;
+    link.addEventListener("click", (e) => { e.preventDefault(); $("privacyBody").innerHTML = privacyNoticeHTML(false); modal.classList.remove("hidden"); });
+    $("closePrivacy").addEventListener("click", () => modal.classList.add("hidden"));
+  }
+} catch (e) {}
+
 // Data-privacy: auto-purge stored leads older than the retention window.
 try { window.Analytics && window.Analytics.purgeOldLeads((CONFIG.privacy || {}).retentionDays); } catch (e) {}
 // Show the build tag on the start-screen footer.

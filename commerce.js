@@ -1,5 +1,5 @@
 /* ============================================================
-   iColor Plus — "Shop the look" commerce helpers (shared)
+   "Shop the look" commerce helpers (shared)
    ------------------------------------------------------------
    - fetchShopify(url): title/image/price/variant/available from a Shopify
      product URL (CORS-permitting). Shopee/Lazada can't be read this way.

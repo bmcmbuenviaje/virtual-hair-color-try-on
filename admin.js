@@ -1,10 +1,11 @@
-/* iColor Plus — Admin Console logic */
+/* Admin Console logic (white-label; brand from config.brand) */
 (function () {
   const $ = (id) => document.getElementById(id);
   const clone = (o) => JSON.parse(JSON.stringify(o));
 
-  const DEFAULT = window.ICOLOR_DEFAULT_CONFIG || { features: {}, shades: [], maxShades: null, admin: {} };
-  const STORAGE_KEY = "icolorConfig";
+  const DEFAULT = window.TRYON_DEFAULT_CONFIG || { features: {}, shades: [], maxShades: null };
+  const BRAND = window.TryOnBrand.baked;
+  const STORAGE_KEY = window.TryOnBrand.key("Config");
 
   const FEATURE_LABELS = [
     ["photo", "Take photo"],
@@ -55,16 +56,15 @@
     const cfg = clone(base);
     cfg.features = Object.assign({}, DEFAULT.features, cfg.features || {});
     ALL_FEATURES.forEach((k) => { if (typeof cfg.features[k] !== "boolean") cfg.features[k] = true; });
-    cfg.admin = cfg.admin || DEFAULT.admin || { username: "admin", password: "icolor" };
     cfg.shades = cfg.shades || [];
     return cfg;
   }
 
   let cfg = resolveCurrent();
-  cfg.promo = Object.assign({ enabled: false, shadeId: "", title: "Shade of the Week", message: "", image: "", popup: false, popupText: "Tap the screen, and try-on our iColor products!" }, cfg.promo || {});
+  cfg.promo = Object.assign({ enabled: false, shadeId: "", title: "Shade of the Week", message: "", image: "", popup: false, popupText: "" }, cfg.promo || {});
   cfg.coupon = Object.assign({ enabled: false, code: "", label: "In-store offer", terms: "", campaign: "", unique: true, source: "generated" }, cfg.coupon || {});
-  cfg.printLayout = Object.assign({ title: "Personalized Hair Colour Analysis", accentFrom: "#5f7d2e", accentTo: "#b8942f", footer: "", showBrighten: true, showMatches: true }, cfg.printLayout || {});
-  cfg.print = Object.assign({ mode: "color", transport: "bluetooth", widthMm: 58, qr: true, copies: 1, header: "", footer: "Great Lengths PH", paperRoll: 0 }, cfg.print || {});
+  cfg.printLayout = Object.assign({ title: "Personalized Hair Colour Analysis", accentFrom: "", accentTo: "", footer: "", showBrighten: true, showMatches: true }, cfg.printLayout || {});
+  cfg.print = Object.assign({ mode: "color", transport: "bluetooth", widthMm: 58, qr: true, copies: 1, header: "", footer: "", paperRoll: 0 }, cfg.print || {});
   cfg.kit = Object.assign({ bundleUrl: "", items: [] }, cfg.kit || {});
   if (!cfg.kit.items.length) cfg.kit.items = JSON.parse(JSON.stringify((DEFAULT.kit && DEFAULT.kit.items) || []));
   cfg.commerce = Object.assign({ currency: "₱", buttonLabel: "Add to Cart", showQr: true, checkout: "product" }, cfg.commerce || {});
@@ -104,8 +104,8 @@
     }
     if ($("plTitle")) {
       $("plTitle").value = cfg.printLayout.title || "";
-      $("plFrom").value = cfg.printLayout.accentFrom || "#5f7d2e";
-      $("plTo").value = cfg.printLayout.accentTo || "#b8942f";
+      $("plFrom").value = cfg.printLayout.accentFrom || BRAND.colors.accent;
+      $("plTo").value = cfg.printLayout.accentTo || BRAND.colors.accent2;
       $("plFooter").value = cfg.printLayout.footer || "";
       $("plBrighten").checked = cfg.printLayout.showBrighten !== false;
       $("plMatches").checked = cfg.printLayout.showMatches !== false;
@@ -174,35 +174,29 @@
   }
   wireContentEditors();
 
-  /* -------- passcode gate (salted SHA-256; no plaintext creds shipped) -------- */
-  async function sha256Hex(s) {
-    const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-    return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
-  }
-  async function checkCred(c, user, pass) {
-    if (!c || user !== (c.username || "admin")) return false;
-    if (c.passHash && c.salt) return (await sha256Hex(c.salt + pass)) === c.passHash;
-    const pw = c.password || c.passcode; // back-compat with older plaintext configs
-    return pw != null && pass === pw;
-  }
+  /* -------- sign-in (auth.js: PocketBase on hosted builds, local kiosk gate otherwise) -------- */
+  const AUTH = window.TryOnAuth;
+  AUTH.decorateGate($("gate").querySelector(".box"));
   async function tryUnlock() {
     const user = ($("gateUser").value || "").trim();
     const pass = $("gatePass").value || "";
-    if (await checkCred(cfg.admin || {}, user, pass)) {
-      sessionStorage.setItem("icolorAdminOk", "1");
+    $("gateErr").textContent = "";
+    const r = await AUTH.signIn("admin", user, pass);
+    if (r.ok) {
       $("gate").style.display = "none";
       $("app").style.display = "";
       render();
     } else {
-      $("gateErr").textContent = "Incorrect username or password.";
+      $("gateErr").textContent = r.error;
     }
   }
   $("gateBtn").addEventListener("click", tryUnlock);
   $("gateUser").addEventListener("keydown", (e) => { if (e.key === "Enter") tryUnlock(); });
   $("gatePass").addEventListener("keydown", (e) => { if (e.key === "Enter") tryUnlock(); });
-  if (sessionStorage.getItem("icolorAdminOk") === "1") {
+  if (AUTH.isSignedIn("admin")) {
     $("gate").style.display = "none";
     $("app").style.display = "";
+    AUTH.verify("admin").then((ok) => { if (!ok) location.reload(); });
   }
 
   /* -------- rendering -------- */
@@ -385,7 +379,9 @@
 
   function buildExport() {
     normalize();
-    return "window.ICOLOR_DEFAULT_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n";
+    const out = clone(cfg);
+    if (AUTH.mode() !== "kiosk") { delete out.kioskCredentials; delete out.admin; delete out.superAdmin; }
+    return "/* Exported from the Admin Console — replaces client.config.js */\nTryOnConfig.apply(" + JSON.stringify(out, null, 2) + ");\n";
   }
 
   function toast(msg) {
@@ -426,11 +422,11 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "config.default.js";
+    a.download = "client.config.js";
     document.body.appendChild(a);
     a.click();
     a.remove();
-    toast("Downloaded config.default.js — commit it to ship this build.");
+    toast("Downloaded client.config.js — copy it into clients/<client>/config.js to ship this build.");
   });
 
   $("copyJson").addEventListener("click", async () => {
@@ -442,15 +438,14 @@
 
   $("importJson").addEventListener("click", () => {
     let raw = $("json").value.trim();
-    // allow pasting the exported "window.ICOLOR_DEFAULT_CONFIG = {...};"
-    const m = raw.match(/=\s*(\{[\s\S]*\})\s*;?\s*$/);
+    // allow pasting an exported "TryOnConfig.apply({...});" or legacy "window.X = {...};"
+    const m = raw.match(/apply\(\s*(\{[\s\S]*\})\s*\)\s*;?\s*$/) || raw.match(/=\s*(\{[\s\S]*\})\s*;?\s*$/);
     if (m) raw = m[1];
     try {
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed.shades)) throw new Error("missing shades[]");
       cfg = parsed;
       cfg.features = Object.assign({}, DEFAULT.features, cfg.features || {});
-      cfg.admin = cfg.admin || DEFAULT.admin;
       render();
       toast("Imported. Review, then Save or Download.");
     } catch (e) { toast("Import failed: " + e.message); }

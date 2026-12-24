@@ -19,3 +19,8 @@ _*.html
 handoff-box/dist/
 handoff-box/*.exe
 handoff-box/icolor-handoff
+
+# Node tooling + build output (bundles are built per client, not committed)
+node_modules/
+dist/
+test-results/

@@ -1,7 +1,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>iColor Plus — Admin Console</title>
+<title data-brand-title="Admin Console">Admin Console</title>
 <link rel="stylesheet" href="styles.css" />
+<link rel="stylesheet" href="client.theme.css" />
 <style>
   body { background: var(--bg); color: var(--text); font-family: "Segoe UI", system-ui, sans-serif; }
   /* Layout + component styles are shared from styles.css (.admin-wrap, .a-card, .btn, .row, .feat, .save-bar, .num, .hint, .field). Below: admin-only bits. */
@@ -33,14 +34,13 @@
     <input id="gatePass" type="password" placeholder="Password" autocomplete="off" />
     <div id="gateErr" class="err"></div>
     <button id="gateBtn" class="btn" style="width:100%">Unlock</button>
-    <p class="hint" style="margin-top:12px">Soft gate for demos — not real security. Don't expose real secrets here.</p>
   </div>
 </div>
 
 <div id="app" class="admin-wrap" style="display:none">
   <div class="admin-head">
     <div>
-      <h1>iColor Plus — Admin Console</h1>
+      <h1><span data-brand-text="{brand}">Try-On</span> — Admin Console</h1>
       <p class="sub">Configure the package a client receives, then Save (this device) or Export a build.</p>
     </div>
     <a id="analyticsLink" class="btn ghost" href="analytics.html">Analytics</a>
@@ -63,16 +63,16 @@
       <span class="hint" style="color:var(--muted);font-size:12px">A poster replaces the styled banner card.</span>
     </div>
     <label class="perm" style="margin-top:12px;width:max-content"><input type="checkbox" id="promoPopup" /> Show as a full-screen popup (tap to start)</label>
-    <div class="field" style="margin-top:8px"><label>Popup call-to-action</label><input id="promoPopupText" type="text" placeholder="Tap the screen, and try-on our iColor products!" /></div>
+    <div class="field" style="margin-top:8px"><label>Popup call-to-action</label><input id="promoPopupText" type="text" placeholder="Tap the screen, and try on our colours!" data-brand-placeholder="promoPopup" /></div>
   </div>
 
   <div class="a-card" id="card-coupon">
     <h2>Coupon / voucher <span class="muted">— on the A5 report</span></h2>
     <div class="perm" style="margin-bottom:12px;width:max-content"><input type="checkbox" id="couponEnabled" /> Print a coupon on the analysis report</div>
     <div class="row" style="gap:14px;flex-wrap:wrap">
-      <div class="field" style="min-width:150px"><label>Code</label><input id="couponCode" type="text" placeholder="ICOLOR20" /></div>
+      <div class="field" style="min-width:150px"><label>Code</label><input id="couponCode" type="text" placeholder="WELCOME20" /></div>
       <div class="field" style="min-width:180px"><label>Label</label><input id="couponLabel" type="text" placeholder="In-store offer" /></div>
-      <div class="field" style="flex:1;min-width:200px"><label>Terms</label><input id="couponTerms" type="text" placeholder="20% off any iColor Plus SKU. Valid 30 days." /></div>
+      <div class="field" style="flex:1;min-width:200px"><label>Terms</label><input id="couponTerms" type="text" placeholder="20% off any {brand} SKU. Valid 30 days." data-brand-placeholder="20% off any {brand} SKU. Valid 30 days." /></div>
     </div>
     <div class="row" style="gap:14px;flex-wrap:wrap;margin-top:10px;align-items:center">
       <div class="field" style="min-width:190px"><label>Code source</label><select id="couponSource"><option value="generated">Generated per session</option><option value="pool">Uploaded voucher pool</option></select></div>
@@ -121,7 +121,7 @@
       <div class="field" style="width:90px"><label>Copies</label><input id="prCopies" type="number" min="1" max="5" class="num" /></div>
       <label class="perm" style="width:max-content"><input type="checkbox" id="prQr" /> Print a QR (photos / more shades)</label>
       <div class="field" style="flex:1;min-width:180px"><label>Receipt header</label><input id="prHeader" type="text" placeholder="(blank = location name)" /></div>
-      <div class="field" style="flex:1;min-width:180px"><label>Receipt footer</label><input id="prFooter" type="text" placeholder="Great Lengths PH" /></div>
+      <div class="field" style="flex:1;min-width:180px"><label>Receipt footer</label><input id="prFooter" type="text" placeholder="Company name" data-brand-placeholder="{companyShort}" /></div>
     </div>
   </div>
 
@@ -191,7 +191,10 @@
 <div id="toastA" class="toast-a"></div>
 
 <script src="config.default.js"></script>
+<script src="client.config.js"></script>
 <script src="config.local.js"></script>
+<script src="brand.js"></script>
+<script src="auth.js"></script>
 <script src="commerce.js"></script>
 <script src="printer.js"></script>
 <script src="admin.js"></script>

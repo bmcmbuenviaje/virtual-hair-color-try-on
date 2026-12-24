@@ -18,7 +18,7 @@ PocketBase is free and open-source; you self-host it (single binary).
 - Put it behind HTTPS for production (reverse proxy / the host's TLS). GitHub Pages is
   HTTPS, so the backend URL must be HTTPS too, or browsers block mixed content.
 
-## 2. Create three collections
+## 2. Create the collections
 
 **`locations`** (one row per store/event, upserted by the app)
 
@@ -39,6 +39,7 @@ PocketBase is free and open-source; you self-host it (single binary).
 | `mobile` | Text |
 | `consent` | Bool |
 | `ts` | Text |
+| `consentAt` / `noticeVersion` / `consentId` | Text |
 
 **`configs`** (fleet config push)
 
@@ -48,22 +49,61 @@ PocketBase is free and open-source; you self-host it (single binary).
 | `config` | JSON (or Text) |
 | `updated` | Text |
 
-## 3. API rules (prototype vs production)
+**`consents`** (RA 10173 consent log; append-only, one row per consent)
 
-For a quick pilot you can set **List/View/Create/Update** rules to open (`""`) on
-`locations` and `leads`, and List/View open on `configs`. For production, lock this
-down — e.g. require an app token, restrict `configs` writes to the admin, and treat
-`leads` as PII (least-privilege, retention policy, consent already captured in-app).
+| field | type |
+|---|---|
+| `consentId` (the app's id; the lead row has the same `consentId`) | Text |
+| `ts` | Text (ISO time of consent) |
+| `purpose` | Text (`leads`) |
+| `granted` | Bool |
+| `noticeVersion` | Text |
+| `text` | Text (exact consent wording agreed to) |
+| `policyUrl` / `controller` | Text |
+| `locId` | Text |
 
-## 4. Point the app at it
+## 3. Staff sign-in (hosted builds)
+
+Hosted builds (`scripts/build.mjs --target hosted`) ship **no password hash**. Admin
+and Super Admin sign in against PocketBase:
+
+- Create an **Auth collection** named `staff` (or set `config.auth.collection`), with
+  username/email + password enabled, and add a **Select** field `role` with the values
+  `admin` and `superadmin`.
+- Create one record per person. `admin` opens the Admin Console and Usage Analytics,
+  and `superadmin` also opens Super Admin.
+- The token is kept in the browser under `<storagePrefix>PbAuth` and is refreshed on
+  page load. Signing in only unlocks the UI. **The API rules below are what actually
+  protect data.**
+
+## 4. API rules
+
+Kiosks and the public page write without signing in, and staff read and manage:
+
+| collection | List / View | Create | Update | Delete |
+|---|---|---|---|---|
+| `locations` | `@request.auth.collectionName = "staff"` | `""` (kiosks) | `""` (kiosks) | staff superadmin only |
+| `leads` | `@request.auth.role = "superadmin"` | `""` | *(locked)* | `@request.auth.role = "superadmin"` |
+| `consents` | `@request.auth.role = "superadmin"` | `""` | *(locked)* | *(locked)*: proof of consent |
+| `configs` | `""` (every kiosk pulls it) | `@request.auth.role = "superadmin"` | `@request.auth.role = "superadmin"` | `@request.auth.role = "superadmin"` |
+| `staff` | `id = @request.auth.id` | *(locked)* (create in the dashboard) | `id = @request.auth.id` | *(locked)* |
+
+`configs` is readable by everyone, so the app never pushes credentials to it. Push
+config strips `kioskCredentials`. Treat `leads` as PII: least privilege, the retention
+window (`privacy.retentionDays`), and consent already captured in-app.
+
+For a quick pilot you *can* open `locations`/`leads` completely, but never on a
+hosted client.
+
+## 5. Point the app at it
 
 - Open **`/superadmin.html`** → **Live backend** → Provider = **PocketBase**, paste the
-  **URL** (e.g. `https://icolor.pockethost.io`), **Save to this device** (or Download
-  `config.default.js` to bake it into the deployed build).
+  **URL** (e.g. `https://<client>-pb.duckdns.org`), **Save to this device**, or better, set
+  `backend` in `clients/<client>/config.js` and rebuild (a hosted build requires it).
 - Each device then mirrors its **location snapshot** (every ~30s) and **leads** to
   PocketBase automatically, and still keeps localStorage (offline-safe).
 
-## 5. Use it
+## 6. Use it
 
 - **Super Admin → “Sync from cloud”** pulls every location live and shows the
   consolidated dashboard across all activations.
@@ -74,5 +114,5 @@ down — e.g. require an app token, restrict `configs` writes to the admin, and 
 
 - All sync is best-effort: if the backend is unreachable, the app silently falls back
   to localStorage and retries later. Nothing breaks offline.
-- The PocketBase JS SDK loads from jsDelivr on demand and is cached by the offline
-  service worker.
+- The PocketBase JS SDK is vendored (`assets/vendor/pocketbase.umd.js`) and cached by
+  the offline service worker.
